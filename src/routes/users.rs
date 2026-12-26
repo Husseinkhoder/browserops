@@ -138,7 +138,7 @@ pub async fn update(
                 "UPDATE users SET role = ?2 WHERE id = ?1",
                 rusqlite::params![id, new_role.as_str()],
             )?;
-            changes.push(format!("role\u{2192}{}", new_role.as_str()));
+            changes.push(format!("role→{}", new_role.as_str()));
         }
     }
 
