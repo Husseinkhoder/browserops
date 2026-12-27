@@ -1,6 +1,6 @@
 [package]
 name = "browserops"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Authorized multi-profile browser automation & QA console — local-first, admin-first, single binary."
 license = "MIT"
@@ -19,6 +19,11 @@ hex = "0.4"
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# v0.2: live browser engines, provider APIs and the AI agent
+tokio-tungstenite = "0.24"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+ureq = { version = "2", features = ["json"] }
+tokio-stream = "0.1"
 
 [profile.release]
 opt-level = 2
