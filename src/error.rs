@@ -66,6 +66,13 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, code, message)
     }
 
+    /// Upstream dependency (AI provider, Donut API) failed — 502 with a
+    /// dynamic code is not possible in the typed model, so upstream errors
+    /// surface as 502 AI_UPSTREAM.
+    pub fn bad_gateway(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_GATEWAY, "AI_UPSTREAM", message)
+    }
+
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", message)
     }
