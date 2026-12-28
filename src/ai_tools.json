@@ -1,0 +1,195 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "list_recipes",
+      "description": "List recipes with id, name, target domain, status and version.",
+      "parameters": { "type": "object", "properties": {}, "required": [] }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_runs",
+      "description": "List recent runs with status and error codes. Use get_run for step details.",
+      "parameters": {
+        "type": "object",
+        "properties": { "limit": { "type": "integer", "description": "1-50, default 20" } },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_run",
+      "description": "Get one run's status and step-by-step timeline.",
+      "parameters": {
+        "type": "object",
+        "properties": { "run_id": { "type": "integer" } },
+        "required": ["run_id"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_profiles",
+      "description": "List browser profiles (label, engine, OS target, status).",
+      "parameters": { "type": "object", "properties": {}, "required": [] }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_providers",
+      "description": "List configured browser providers (chromium / donut / camoufox) and whether they are enabled.",
+      "parameters": { "type": "object", "properties": {}, "required": [] }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_allowlist",
+      "description": "List every workspace allowlist entry (domain and owning workspace).",
+      "parameters": { "type": "object", "properties": {}, "required": [] }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_recipe",
+      "description": "Create a DRAFT recipe from a step list. The user reviews and publishes it in the Recipes page. Steps use kinds: navigate, fill, click, select, check, wait, checkpoint, submit (submit must be last). Each step: {name, kind, ms, selector?, value?, human_gate?}.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "domain": { "type": "string", "description": "Target host, e.g. example.com (must be allowlisted to run)" },
+          "description": { "type": "string" },
+          "steps": { "type": "array", "items": { "type": "object" } }
+        },
+        "required": ["name", "domain", "steps"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "add_allowlist_entry",
+      "description": "Add an authorized host to a workspace allowlist (IPv4, IPv6 or hostname; validated). This is an authorization act and is audited.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "workspace_id": { "type": "integer" },
+          "domain": { "type": "string" }
+        },
+        "required": ["workspace_id", "domain"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "run_recipe",
+      "description": "Start a run of a published recipe on a profile. The recipe must be published and its domain allowlisted.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "recipe_id": { "type": "integer" },
+          "profile_id": { "type": "integer" },
+          "provider_id": { "type": "integer", "description": "Optional provider for live mode" }
+        },
+        "required": ["recipe_id", "profile_id"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "stop_run",
+      "description": "Cancel an active run.",
+      "parameters": {
+        "type": "object",
+        "properties": { "run_id": { "type": "integer" } },
+        "required": ["run_id"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_profile",
+      "description": "Create a browser profile with a coherent fingerprint suggestion. Live driving is chosen per run via a provider; this creates the profile record.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "os_target": { "type": "string", "enum": ["windows", "macos", "linux", "android", "ios"] },
+          "fingerprint": { "type": "object", "description": "Optional full fingerprint object; omit to auto-suggest" }
+        },
+        "required": ["label"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "explore_url",
+      "description": "Open a URL in a real browser (needs a provider) and extract all interactive elements: inputs, forms, links, buttons, headings. Only allowlisted or local hosts are permitted.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string" },
+          "provider_id": { "type": "integer" },
+          "profile_id": { "type": "integer", "description": "Optional profile whose fingerprint mask is applied" }
+        },
+        "required": ["url", "provider_id"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delete_recipe",
+      "description": "Delete a recipe. GUARDED: requires the user to approve a confirmation card.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "recipe_id": { "type": "integer" },
+          "name": { "type": "string", "description": "Recipe name for the confirmation card" }
+        },
+        "required": ["recipe_id", "name"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delete_profile",
+      "description": "Delete a browser profile. GUARDED: requires the user to approve a confirmation card.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profile_id": { "type": "integer" },
+          "label": { "type": "string", "description": "Profile label for the confirmation card" }
+        },
+        "required": ["profile_id", "label"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "remove_allowlist_entry",
+      "description": "Remove a domain from a workspace allowlist. GUARDED: requires the user to approve a confirmation card.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "workspace_id": { "type": "integer" },
+          "domain": { "type": "string" }
+        },
+        "required": ["workspace_id", "domain"]
+      }
+    }
+  }
+]
