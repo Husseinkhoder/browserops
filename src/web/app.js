@@ -107,6 +107,7 @@ function renderShell() {
     nav,
     h('div', { class: 'sidebar-foot' },
       h('a', { class: 'nav-item small', href: '/fixture', target: '_blank', html: icon('external', 15) + '<span>Fixture page</span>' }),
+      h('a', { class: 'nav-item small', href: '/fpcheck', target: '_blank', html: icon('external', 15) + '<span>Fingerprint check</span>' }),
       h('div', { class: 'user-chip' },
         h('div', { class: 'avatar', html: (App.me.username || '?').slice(0, 1).toUpperCase() }),
         h('div', { class: 'user-meta' },
