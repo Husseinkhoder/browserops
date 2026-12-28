@@ -39,9 +39,14 @@
 | `auth.rs` | Argon2id password hashing, opaque session tokens (SHA-256-hashed at rest, 7-day expiry), role model, validation rules. |
 | `audit.rs` | Append-only events; each row's hash covers the previous hash. `verify_chain` recomputes the chain and is surfaced in the UI/API. |
 | `vault.rs` | Envelope encryption: per-version random 32-byte data key wrapped by the master key (AES-256-GCM); payload AAD = `recipe:{id}:v{version}` so blobs cannot be transplanted. |
-| `runner.rs` | Run lifecycle, preflight checks, simulated step execution, human gate polling, cancel/approve, orphan recovery on startup. |
+| `runner.rs` | Run lifecycle, preflight checks (allowlist matcher, DNS pin, seal, provider), simulation **and** live step execution (F1), recorder buffer (F4), explorer + fingerprint-check helpers (F3/F5), human gate polling, cancel/approve, orphan recovery on startup. |
 | `routes/*` | REST handlers. Every failure returns `{"error":{"code","message"}}` with a stable code (`AUTH_SCOPE_DENIED`, `RUN_LIMIT_REACHED`, `VAULT_TAMPERED`, `DOMAIN_NOT_AUTHORIZED`, …). |
 | `web/` | SPA + local fixture page. |
+| `cdp.rs` | Minimal Chrome DevTools Protocol client (WebSocket): `Runtime.evaluate`, `Page.addScriptToEvaluateOnNewDocument`, `Page.navigate`, `Runtime.addBinding`, event buffering. |
+| `target.rs` | DevTools HTTP tab management (`/json/new` with PUT→GET fallback, `/json/close`, devtools readiness probe). |
+| `engine/` | Provider engine (F1): launch local Chromium / Donut / Camoufox sessions, health probes, teardown; `extract.rs` holds the in-page JS assets (element extraction, recorder, checks) and the recorder→steps converter. |
+| `fingerprint.rs` | Baseline fingerprint identity (F5): coherent per-OS suggestion, injected mask bundle, measurement script, coherence validation. |
+| `ai.rs` + `routes/ai.rs` | AI assistant (F7): OpenAI-compatible client, tool-calling agent loop with audited read/act/guarded tools, vault-sealed API key, per-user usage caps. |
 
 ## Auth model
 
@@ -76,6 +81,11 @@ queued → preflight → launching → running ⇄ waiting_for_human
   (`GATE_TIMEOUT`).
 - **Concurrency**: global cap (default 2, admin-configurable 1–8) plus one
   active run per profile (`RUN_LIMIT_REACHED` / `PROFILE_BUSY`).
+- **Run modes (v0.2)**: `simulation` (built-in runner, unchanged) and `live`
+  (provider launches a real browser; steps execute over CDP; `fill` uses the
+  native value setter so controlled inputs register; the human gate parks
+  before the submit step exactly as in simulation). Recorder events buffer
+  per run and convert into editable recipe steps on demand.
 - **Crash recovery**: on startup, any run left in an active state is marked
   `interrupted / PROCESS_RESTARTED` — nothing is silently resumed.
 
