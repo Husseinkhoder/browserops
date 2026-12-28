@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod audit_routes;
 pub mod auth_routes;
 pub mod egress;
@@ -50,6 +51,19 @@ pub fn router() -> Router<Arc<App>> {
             "/api/profiles/:id",
             patch(profiles::update).delete(profiles::remove),
         )
+        // v0.2 F5: fingerprint suggestion + live check
+        .route(
+            "/api/profiles/fingerprint-suggest",
+            post(profiles::fingerprint_suggest_os),
+        )
+        .route(
+            "/api/profiles/:id/fingerprint-suggest",
+            post(profiles::fingerprint_suggest),
+        )
+        .route(
+            "/api/profiles/:id/fingerprint-check",
+            post(profiles::fingerprint_check),
+        )
         // egress
         .route("/api/egress", get(egress::list).post(egress::create))
         .route(
@@ -71,6 +85,32 @@ pub fn router() -> Router<Arc<App>> {
         .route("/api/runs/:id", get(runs::get_one))
         .route("/api/runs/:id/approve", post(runs::approve))
         .route("/api/runs/:id/cancel", post(runs::cancel))
+        // v0.2 F4: recorder switch + convert on live runs
+        .route("/api/runs/:id/record", post(runs::record))
+        .route("/api/runs/:id/convert", post(runs::convert))
+        // v0.2 F3: element explorer
+        .route("/api/explore", get(runs::explore_list).post(runs::explore))
+        .route("/api/explore/:id", get(runs::explore_get))
+        // v0.2 F1: browser providers
+        .route(
+            "/api/providers",
+            get(settings::providers_list).post(settings::providers_create),
+        )
+        .route(
+            "/api/providers/:id",
+            patch(settings::providers_update).delete(settings::providers_remove),
+        )
+        .route("/api/providers/:id/probe", post(settings::providers_probe))
+        // v0.2 F7: AI assistant
+        .route(
+            "/api/settings/ai",
+            get(ai::get_settings).put(ai::put_settings),
+        )
+        .route("/api/ai/chat", post(ai::chat))
+        .route("/api/ai/test", post(ai::test_connection))
+        .route("/api/ai/sessions", get(ai::sessions))
+        .route("/api/ai/sessions/:id", get(ai::get_session))
+        .route("/api/ai/confirm", post(ai::confirm))
         // settings + audit + overview
         .route(
             "/api/settings",
@@ -136,6 +176,7 @@ async fn overview(
             "domains": count("SELECT COUNT(*) FROM workspace_domains"),
             "profiles": count("SELECT COUNT(*) FROM browser_profiles"),
             "egress": count("SELECT COUNT(*) FROM egress_profiles"),
+            "providers": count("SELECT COUNT(*) FROM providers"),
             "recipes": count("SELECT COUNT(*) FROM recipes"),
             "runs_active": count(&format!("SELECT COUNT(*) FROM runs WHERE status IN {}", runs::ACTIVE_STATES_SQL)),
             "runs_total": count("SELECT COUNT(*) FROM runs"),
