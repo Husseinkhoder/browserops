@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="dark"/>
+  <title>BrowserOps · Fingerprint check</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0b1020; color: #e7e9f4; font: 14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: #8b93b8; margin-bottom: 22px; }
+    table { width: 100%; border-collapse: collapse; background: #121831; border: 1px solid #232b52; border-radius: 10px; overflow: hidden; }
+    th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid #1c2448; vertical-align: top; }
+    th { background: #171e3d; color: #aab1d6; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    tr:last-child td { border-bottom: none; }
+    td.k { color: #aab1d6; width: 220px; }
+    td.v { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+    .flag { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+    .ok { background: #10331f; color: #57d98a; }
+    .warn { background: #3a2d10; color: #f0b95c; }
+    .bad { background: #3a1414; color: #f47f7f; }
+    .foot { color: #6d74a0; font-size: 12px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Fingerprint check</h1>
+    <div class="sub">Values this browser session actually reports. Open this page through a BrowserOps profile to validate the applied fingerprint.</div>
+    <table id="t">
+      <thead><tr><th>Signal</th><th>Measured value</th><th>Verdict</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="foot">
+      Checks mirror what anti-bot pages commonly look at: webdriver flag, plugin set, chrome runtime object,
+      UA/platform coherence, languages, timezone, hardware, WebGL vendor/renderer. JS-layer masking is the
+      Chromium baseline — engine-level stealth comes from Camoufox/Donut providers (docs/SECURITY.md).
+    </div>
+  </div>
+  <script>
+  (function () {
+    function webgl() {
+      try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        if (!gl) return { vendor: null, renderer: null };
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return {
+          vendor: gl.getParameter(ext ? ext.UNMASKED_VENDOR_WEBGL : gl.VENDOR),
+          renderer: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+        };
+      } catch (e) { return { vendor: null, renderer: null }; }
+    }
+    function tz() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (e) { return null; }
+    }
+    const w = webgl();
+    const rows = [
+      ['navigator.webdriver', String(navigator.webdriver), navigator.webdriver === undefined ? ['ok', 'hidden'] : ['bad', 'AUTOMATION LEAK']],
+      ['userAgent', navigator.userAgent, null],
+      ['platform', navigator.platform, null],
+      ['languages', (navigator.languages || []).join(', ') || '(empty)', (navigator.languages || []).length ? ['ok', 'present'] : ['warn', 'empty']],
+      ['plugins', String(navigator.plugins.length), navigator.plugins.length === 0 ? ['warn', 'empty set'] : ['ok', 'present']],
+      ['window.chrome', String(!!window.chrome), window.chrome ? ['ok', 'present'] : ['warn', 'missing']],
+      ['timezone', tz() || '(unknown)', null],
+      ['tz offset (min)', String(-new Date().getTimezoneOffset()), null],
+      ['screen', window.screen.width + 'x' + window.screen.height, null],
+      ['hardwareConcurrency', String(navigator.hardwareConcurrency || '?'), null],
+      ['deviceMemory', String(navigator.deviceMemory || '?'), null],
+      ['WebGL vendor', String(w.vendor), w.vendor ? ['ok', 'present'] : ['warn', 'missing']],
+      ['WebGL renderer', String(w.renderer), w.renderer ? ['ok', 'present'] : ['warn', 'missing']],
+      ['doNotTrack', String(navigator.doNotTrack), null],
+      ['touch points', String(navigator.maxTouchPoints), null],
+    ];
+    const tbody = document.querySelector('#t tbody');
+    for (const [k, v, verdict] of rows) {
+      const tr = document.createElement('tr');
+      const tdK = document.createElement('td'); tdK.className = 'k'; tdK.textContent = k;
+      const tdV = document.createElement('td'); tdV.className = 'v'; tdV.textContent = v;
+      const tdC = document.createElement('td');
+      if (verdict) { const s = document.createElement('span'); s.className = 'flag ' + verdict[0]; s.textContent = verdict[1]; tdC.append(s); }
+      else tdC.textContent = '—';
+      tr.append(tdK, tdV, tdC);
+      tbody.append(tr);
+    }
+  })();
+  </script>
+</body>
+</html>
