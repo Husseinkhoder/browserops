@@ -5,11 +5,14 @@ const { h, icon, pill, toast, input, field, button } = UI;
 const App = { me: null, settings: null };
 window.App = App;
 
+const canUseAI = () => App.me && (App.me.role === 'admin' || App.me.role === 'operator');
+
 const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', roles: ['admin', 'operator', 'viewer'] },
   { id: 'users', label: 'Users', icon: 'users', roles: ['admin'] },
   { id: 'workspaces', label: 'Workspaces', icon: 'shield', roles: ['admin', 'operator', 'viewer'] },
   { id: 'profiles', label: 'Profiles', icon: 'profile', roles: ['admin', 'operator', 'viewer'] },
+  { id: 'providers', label: 'Providers', icon: 'plug', roles: ['admin', 'operator', 'viewer'] },
   { id: 'network', label: 'Network', icon: 'network', roles: ['admin', 'operator', 'viewer'] },
   { id: 'recipes', label: 'Recipes', icon: 'recipe', roles: ['admin', 'operator', 'viewer'] },
   { id: 'runs', label: 'Runs', icon: 'play', roles: ['admin', 'operator', 'viewer'] },
@@ -20,6 +23,7 @@ const NAV = [
 
 const TITLES = {
   dashboard: 'Dashboard', users: 'Users', workspaces: 'Workspaces', profiles: 'Browser profiles',
+  providers: 'Browser providers',
   network: 'Network egress', recipes: 'Recipes', runs: 'Runs', captcha: 'CAPTCHA policy',
   audit: 'Audit log', settings: 'Settings',
 };
@@ -52,6 +56,7 @@ function authScreen(mode, status) {
         renderShell();
         if (!location.hash || location.hash === '#/') location.hash = '#/dashboard';
         route();
+        window.AIDrawer.init();
         toast(isSetup ? 'Welcome — first administrator created' : 'Welcome back, ' + App.me.username);
       } catch (err) {
         errEl.textContent = err.message;
@@ -117,10 +122,11 @@ function renderShell() {
     h('header', { class: 'topbar' },
       h('div', { class: 'topbar-title', id: 'topbar-title' }, 'Dashboard'),
       h('div', { class: 'topbar-actions' },
-        h('span', { class: 'chip green-chip', html: icon('lock', 12) + '<span>local · no telemetry</span>' }))),
+        h('span', { class: 'chip green-chip', html: icon('lock', 12) + '<span>local · no telemetry</span>' }),
+        canUseAI() ? h('button', { class: 'btn ghost ai-toggle', id: 'ai-toggle', onclick: () => window.AIDrawer.toggle(), html: icon('sparkles', 15) + '<span>AI assistant</span>' }) : null)),
     h('div', { class: 'view', id: 'view' }));
 
-  root.append(aside, main);
+  root.append(aside, main, h('div', { id: 'ai-root' }));
 }
 
 // ---------------------------------------------------------------------------
@@ -162,6 +168,7 @@ function route() {
     case 'users': v.users(viewEl); break;
     case 'workspaces': v.workspaces(viewEl); break;
     case 'profiles': v.profiles(viewEl); break;
+    case 'providers': v.providers(viewEl); break;
     case 'network': v.network(viewEl); break;
     case 'recipes': v.recipes(viewEl); break;
     case '__recipe_editor__': v.recipeEditor(viewEl, Number(second)); break;
@@ -200,6 +207,7 @@ window.addEventListener('bo:unauthorized', () => {
     renderShell();
     if (!location.hash || location.hash === '#/') location.hash = '#/dashboard';
     route();
+    window.AIDrawer.init();
   } catch (e) {
     authScreen('login', status);
   }

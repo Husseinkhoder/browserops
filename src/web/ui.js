@@ -26,6 +26,13 @@ const ICONS = {
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   chevronUp: '<polyline points="18 15 12 9 6 15"/>',
   chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+  plug: '<path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8z"/><line x1="12" y1="17" x2="12" y2="22"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="13" y2="13"/>',
+  rec: '<circle cx="12" cy="12" r="7" fill="currentColor" stroke="none"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+  globe2: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z"/>',
 };
 
 function icon(name, size = 18) {
@@ -56,6 +63,9 @@ const PILL_MAP = {
   draft: ['off', 'Draft'], published: ['ok', 'Published'],
   admin: ['adm', 'Admin'], operator: ['op', 'Operator'], viewer: ['off', 'Viewer'],
   ready: ['ok', 'Ready'], adapter: ['wait', 'Adapter pending'], pending: ['idle', 'Pending'], unverified: ['wait', 'Unverified'],
+  missing: ['fail', 'Missing'], unreachable: ['fail', 'Unreachable'], auth_failed: ['fail', 'Auth failed'],
+  plan_gated: ['wait', 'Plan-gated'], rate_limited: ['wait', 'Rate limited'], unsupported: ['off', 'Unsupported'],
+  live: ['run', 'Live'], simulation: ['idle', 'Simulation'],
   done: ['ok', 'Done'], ok: ['ok', 'OK'], error: ['fail', 'Error'], active: ['run', 'Active'],
   off: ['off', 'Off'], auto: ['run', 'Auto'], denied: ['fail', 'Denied'],
 };
