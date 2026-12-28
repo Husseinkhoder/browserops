@@ -1,9 +1,14 @@
+mod ai;
 mod audit;
 mod auth;
+mod cdp;
 mod db;
+mod engine;
 mod error;
+mod fingerprint;
 mod routes;
 mod runner;
+mod target;
 mod vault;
 mod web;
 
@@ -18,6 +23,10 @@ use std::sync::Arc;
 pub struct App {
     pub db: db::Db,
     pub vault: vault::Vault,
+    /// Guarded AI actions awaiting an Approve/Cancel card (F7).
+    pub ai_pending: ai::PendingActions,
+    /// Live provider sessions by run id (F1/F4).
+    pub live_sessions: runner::LiveSessions,
 }
 
 const PUBLIC_PATHS: &[&str] = &[
@@ -105,8 +114,55 @@ fn seed(conn: &rusqlite::Connection) {
     );
 }
 
+/// Prints the console URL in the OS default browser (F6: installed mode
+/// auto-opens; `--no-open` or the installer's second shortcut suppress it).
+fn open_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("cmd")
+        .args(["/c", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let result = std::process::Command::new("xdg-open").arg(url).spawn();
+    if let Err(e) = result {
+        tracing::info!(url = %url, error = %e, "could not auto-open the browser — open the console URL manually");
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    // ---- CLI flags (v0.2): --version, --no-open, --port N, --data-dir PATH
+    let mut no_open = false;
+    let mut flag_port: Option<u16> = None;
+    let mut flag_data: Option<String> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--version" => {
+                println!("browserops {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
+            "--no-open" => no_open = true,
+            "--port" => {
+                flag_port = args.next().and_then(|v| v.parse().ok());
+            }
+            "--data-dir" => flag_data = args.next(),
+            "--help" | "-h" => {
+                println!(
+                    "BrowserOps Console {} — authorized browser automation & QA",
+                    env!("CARGO_PKG_VERSION")
+                );
+                println!("Usage: browserops.exe [--port 8787] [--data-dir ./data] [--no-open] [--version]");
+                return;
+            }
+            other => {
+                eprintln!("unknown flag '{other}' — try --help");
+                std::process::exit(2);
+            }
+        }
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -114,8 +170,11 @@ async fn main() {
         )
         .init();
 
-    let data_dir =
-        PathBuf::from(std::env::var("BROWSEROPS_DATA").unwrap_or_else(|_| "./data".into()));
+    let data_dir = PathBuf::from(
+        flag_data
+            .or_else(|| std::env::var("BROWSEROPS_DATA").ok())
+            .unwrap_or_else(|| "./data".into()),
+    );
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         panic!("cannot create data directory {}: {e}", data_dir.display());
     }
@@ -124,12 +183,20 @@ async fn main() {
     seed(&db.0.lock().unwrap());
 
     let vault = vault::Vault::load(&data_dir);
-    let app = Arc::new(App { db, vault });
+    let app = Arc::new(App {
+        db,
+        vault,
+        ai_pending: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
+        live_sessions: runner::LiveSessions::default(),
+    });
 
     let host = std::env::var("BROWSEROPS_HOST").unwrap_or_else(|_| "127.0.0.1".into());
-    let port: u16 = std::env::var("BROWSEROPS_PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
+    let port: u16 = flag_port
+        .or_else(|| {
+            std::env::var("BROWSEROPS_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+        })
         .unwrap_or(8787);
 
     let router = web::router()
@@ -141,6 +208,11 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind((host.as_str(), port))
         .await
         .unwrap_or_else(|e| panic!("cannot bind {host}:{port}: {e}"));
+
+    let console_url = format!("http://{host}:{port}/");
+    if !no_open {
+        open_browser(&console_url);
+    }
 
     eprintln!(
         r#"
