@@ -39,6 +39,7 @@ const PUBLIC_PATHS: &[&str] = &[
     "/app.js",
     "/favicon.svg",
     "/fixture",
+    "/fpcheck",
     "/api/status",
     "/api/setup",
     "/api/auth/login",
@@ -68,7 +69,9 @@ fn extract_token(req: &Request) -> Option<String> {
     if let Some(value) = req.headers().get(axum::http::header::AUTHORIZATION) {
         if let Ok(s) = value.to_str() {
             if let Some(rest) = s.strip_prefix("Bearer ") {
-                return Some(rest.trim().to_string());
+                if !rest.trim().is_empty() {
+                    return Some(rest.trim().to_string());
+                }
             }
         }
     }
