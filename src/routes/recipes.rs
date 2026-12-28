@@ -60,11 +60,25 @@ pub fn normalize_steps(raw: &serde_json::Value) -> ApiResult<Vec<serde_json::Val
             .get("human_gate")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
+        // v0.2: selector + value drive live execution (F1) and arrive from
+        // the explorer ("use in step") and the recorder converter (F4).
+        let selector = obj
+            .get("selector")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let value = obj
+            .get("value")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         out.push(json!({
             "name": name,
             "kind": kind,
             "ms": ms,
             "human_gate": human_gate,
+            "selector": selector,
+            "value": value,
             "position": i,
         }));
     }
@@ -169,16 +183,16 @@ pub async fn get_one(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let conn = app.db.0.lock().unwrap();
-    let (name, domain, description, steps_json, status, version, package_hash, policy): (
-        String, String, String, String, String, i64, String, String,
+    let (name, domain, description, steps_json, status, version, package_hash, policy, provider_id): (
+        String, String, String, String, String, i64, String, String, Option<i64>,
     ) = conn
         .query_row(
-            "SELECT name, domain, description, steps_json, status, version, package_hash, policy_result
+            "SELECT name, domain, description, steps_json, status, version, package_hash, policy_result, provider_id
              FROM recipes WHERE id=?1",
             rusqlite::params![id],
             |r| {
                 Ok((
-                    r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?,
+                    r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?,
                 ))
             },
         )
@@ -188,6 +202,7 @@ pub async fn get_one(
         "id": id, "name": name, "domain": domain, "description": description,
         "steps": steps, "status": status, "version": version,
         "package_hash": package_hash, "policy_result": policy,
+        "provider_id": provider_id,
     })))
 }
 
@@ -197,6 +212,8 @@ pub struct RecipeBody {
     pub domain: String,
     pub description: Option<String>,
     pub steps: serde_json::Value,
+    /// v0.2 F1: provider used for live runs (None = simulation runner).
+    pub provider_id: Option<i64>,
 }
 
 pub async fn create(
@@ -213,15 +230,24 @@ pub async fn create(
     let steps = normalize_steps(&body.steps)?;
 
     let conn = app.db.0.lock().unwrap();
+    if let Some(pid) = body.provider_id {
+        let ok: i64 = conn
+            .query_row("SELECT COUNT(*) FROM providers WHERE id = ?1", rusqlite::params![pid], |r| r.get(0))
+            .unwrap_or(0);
+        if ok == 0 {
+            return Err(ApiError::invalid("Provider does not exist"));
+        }
+    }
     let now = chrono::Utc::now().to_rfc3339();
     conn.execute(
-        "INSERT INTO recipes(name, domain, description, steps_json, status, created_by, created_at, updated_at)
-         VALUES(?1, ?2, ?3, ?4, 'draft', ?5, ?6, ?6)",
+        "INSERT INTO recipes(name, domain, description, steps_json, status, provider_id, created_by, created_at, updated_at)
+         VALUES(?1, ?2, ?3, ?4, 'draft', ?5, ?6, ?7, ?7)",
         rusqlite::params![
             name,
             domain,
             body.description.unwrap_or_default(),
             serde_json::to_string(&steps).unwrap(),
+            body.provider_id,
             ctx.username,
             now
         ],
@@ -266,13 +292,14 @@ pub async fn update(
     // version stays intact and runnable until it is explicitly republished.
     conn.execute(
         "UPDATE recipes SET name=?2, domain=?3, description=?4, steps_json=?5,
-             status='draft', updated_at=?6 WHERE id=?1",
+             status='draft', provider_id=?6, updated_at=?7 WHERE id=?1",
         rusqlite::params![
             id,
             name,
             domain,
             body.description.unwrap_or_default(),
             serde_json::to_string(&steps).unwrap(),
+            body.provider_id,
             chrono::Utc::now().to_rfc3339()
         ],
     )?;
