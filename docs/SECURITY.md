@@ -49,6 +49,43 @@ plaintext to the client). That boundary is documented as a design direction in
 - No credential-stuffing, brute-force, rate-limit-evasion or bulk-account
   features exist anywhere in the codebase, and adding them is out of scope.
 
+## AI assistant (v0.2)
+
+The embedded agent is a tool caller over an OpenAI-compatible endpoint the
+admin configures. Its safety boundary is server-side, not prompt-side:
+
+- Tools are thin wrappers over the existing service layer — the agent never
+  touches the database directly and never sees raw SQL.
+- Guarded actions (deleting recipes/profiles/allowlist entries) return a
+  confirmation card and execute only after an explicit Approve; pending
+  actions live in memory and never outlive the process.
+- The AI has no access to user management, vault keys or any settings secret.
+  The configured API key is vault-sealed (AAD `ai:apikey`) and write-only.
+- The workspace allowlist binds everything the AI creates or runs; F2
+  validation applies to allowlist entries the AI adds, and every AI action is
+  audited with `actor = ai:<model>`.
+- Per-user daily request counters with an admin-configurable cap; exceeding
+  the cap fails closed (`AI_CAP_REACHED`).
+
+## Fingerprint masking boundary (v0.2)
+
+The Chromium provider masks automation signals at the JS layer (webdriver
+descriptor, coherent UA/platform/languages/plugins/screen/WebGL/
+timezone/locale) plus launch hygiene. This defeats casual headless
+detection only. It is **not** engine-level anonymity: TLS/JA3 fingerprints,
+font enumeration, canvas/WebGL noise and engine-internal leaks are out of
+scope by design. Deep stealth is delegated to the Camoufox and Donut
+engines, and the fingerprint check page measures what actually ships.
+
+## Hostname allowlist & DNS rebinding (v0.2)
+
+Allowlist entries accept IPs and hostnames. For hostnames, the classic
+TOCTOU/rebinding risk (allowlist checked on `example.com`, connection lands
+on a swapped IP) is mitigated by resolving the target once at launch,
+logging the resolved IP into the run log, and failing closed when
+resolution fails. The audit trail keeps check-time and launch-time
+identity comparable.
+
 ## Reporting
 
 This is a self-hosted QA tool. If you believe you found a vulnerability in
