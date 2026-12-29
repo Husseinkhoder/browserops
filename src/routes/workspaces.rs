@@ -291,7 +291,9 @@ pub fn normalize_domain(raw: &str) -> ApiResult<String> {
         d = rest.to_string();
     }
     if d.contains("://") {
-        return Err(ApiError::invalid("Unsupported URL scheme — use http(s) or a bare host"));
+        return Err(ApiError::invalid(
+            "Unsupported URL scheme — use http(s) or a bare host",
+        ));
     }
     // Reject IP-range notation before the path strip turns it into a plain IP.
     if let Some((ip_part, _mask)) = d.split_once('/') {
@@ -312,7 +314,9 @@ pub fn normalize_domain(raw: &str) -> ApiResult<String> {
         }
     }
     if d.is_empty() {
-        return Err(ApiError::invalid("Enter a host like example.com or 192.0.2.10"));
+        return Err(ApiError::invalid(
+            "Enter a host like example.com or 192.0.2.10",
+        ));
     }
     if d.chars().any(|c| c.is_whitespace()) {
         return Err(ApiError::invalid("Hosts cannot contain spaces"));
@@ -326,7 +330,9 @@ pub fn normalize_domain(raw: &str) -> ApiResult<String> {
     // Wildcard subdomain entries: `*.example.com`.
     if let Some(base) = d.strip_prefix("*.") {
         if base.is_empty() {
-            return Err(ApiError::invalid("Wildcard needs a base host, e.g. *.example.com"));
+            return Err(ApiError::invalid(
+                "Wildcard needs a base host, e.g. *.example.com",
+            ));
         }
         validate_dotted_hostname(base, "Wildcard base")?;
         return Ok(format!("*.{base}"));
@@ -339,7 +345,9 @@ pub fn normalize_domain(raw: &str) -> ApiResult<String> {
             Some(end) => {
                 let (ip, rest) = d.split_at(end + 1);
                 if !rest.is_empty() && !rest.starts_with(':') {
-                    return Err(ApiError::invalid("Invalid IPv6 entry — use [2001:db8::1] or [2001:db8::1]:8080"));
+                    return Err(ApiError::invalid(
+                        "Invalid IPv6 entry — use [2001:db8::1] or [2001:db8::1]:8080",
+                    ));
                 }
                 ip.to_string()
             }
@@ -360,7 +368,9 @@ pub fn normalize_domain(raw: &str) -> ApiResult<String> {
     };
 
     if d.is_empty() {
-        return Err(ApiError::invalid("Enter a host like example.com or 192.0.2.10"));
+        return Err(ApiError::invalid(
+            "Enter a host like example.com or 192.0.2.10",
+        ));
     }
 
     // IPv4 literal?
@@ -387,11 +397,15 @@ pub fn normalize_domain(raw: &str) -> ApiResult<String> {
 /// TLD (single label without dots is only allowed for `localhost`).
 fn validate_dotted_hostname(host: &str, what: &str) -> ApiResult<()> {
     if host.is_empty() || host.len() > 253 {
-        return Err(ApiError::invalid(format!("{what} must be 1-253 characters")));
+        return Err(ApiError::invalid(format!(
+            "{what} must be 1-253 characters"
+        )));
     }
     let labels: Vec<&str> = host.split('.').collect();
     if labels.iter().any(|l| l.is_empty()) {
-        return Err(ApiError::invalid(format!("{what} has an empty label (double dot?)")));
+        return Err(ApiError::invalid(format!(
+            "{what} has an empty label (double dot?)"
+        )));
     }
     for l in &labels {
         if l.chars().all(|c| c.is_ascii_digit()) && l.parse::<u8>().is_ok() && labels.len() == 4 {
@@ -399,19 +413,20 @@ fn validate_dotted_hostname(host: &str, what: &str) -> ApiResult<()> {
                 "This looks like an IP range written as dots — enter a full valid IPv4 or a hostname",
             ));
         }
-        if !l
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-')
-        {
+        if !l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err(ApiError::invalid(format!(
                 "{what} label '{l}' contains invalid characters (letters, digits, hyphens only)"
             )));
         }
         if l.starts_with('-') || l.ends_with('-') {
-            return Err(ApiError::invalid(format!("{what} label '{l}' cannot start or end with a hyphen")));
+            return Err(ApiError::invalid(format!(
+                "{what} label '{l}' cannot start or end with a hyphen"
+            )));
         }
         if l.len() > 63 {
-            return Err(ApiError::invalid(format!("{what} label '{l}' is longer than 63 characters")));
+            return Err(ApiError::invalid(format!(
+                "{what} label '{l}' is longer than 63 characters"
+            )));
         }
     }
     if labels.len() == 1 && host != "localhost" {
@@ -440,13 +455,19 @@ pub fn host_of_url(url: &str) -> ApiResult<String> {
 /// matching any subdomain (one or more labels — `example.com` itself is NOT
 /// covered by `*.example.com`).
 pub fn any_allowed(conn: &rusqlite::Connection, host: &str) -> rusqlite::Result<bool> {
-    let host = host.trim_start_matches('[').trim_end_matches(']').to_lowercase();
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_lowercase();
     let mut stmt = conn.prepare("SELECT domain FROM workspace_domains")?;
     let entries = stmt
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<Vec<String>, _>>()?;
     for entry in entries {
-        let e = entry.trim_start_matches('[').trim_end_matches(']').to_lowercase();
+        let e = entry
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_lowercase();
         if e == host {
             return Ok(true);
         }
@@ -520,7 +541,10 @@ mod tests {
     #[test]
     fn host_of_url_extracts_host() {
         assert_eq!(host_of_url("https://example.com/x").unwrap(), "example.com");
-        assert_eq!(host_of_url("http://127.0.0.1:8787/fixture").unwrap(), "127.0.0.1");
+        assert_eq!(
+            host_of_url("http://127.0.0.1:8787/fixture").unwrap(),
+            "127.0.0.1"
+        );
         assert!(host_of_url("not a url").is_err());
     }
 }

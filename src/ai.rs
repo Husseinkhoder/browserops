@@ -103,7 +103,11 @@ pub fn effective_settings(app: &App) -> ApiResult<AiSettings> {
                 ))
             },
         )
-        .map_err(|_| ApiError::invalid("AI settings missing — open Settings → AI Assistant and configure a provider first"))?;
+        .map_err(|_| {
+            ApiError::invalid(
+                "AI settings missing — open Settings → AI Assistant and configure a provider first",
+            )
+        })?;
 
     if base_url.trim().is_empty() || model.trim().is_empty() {
         return Err(ApiError::invalid(
@@ -115,10 +119,9 @@ pub fn effective_settings(app: &App) -> ApiResult<AiSettings> {
     } else {
         let env = hex::decode(&sealed)
             .map_err(|_| ApiError::invalid("AI key envelope is corrupt — re-enter the API key"))?;
-        let plain = app
-            .vault
-            .open(&env, b"ai:apikey")
-            .map_err(|_| ApiError::invalid("AI key failed integrity verification — re-enter the API key"))?;
+        let plain = app.vault.open(&env, b"ai:apikey").map_err(|_| {
+            ApiError::invalid("AI key failed integrity verification — re-enter the API key")
+        })?;
         Some(String::from_utf8_lossy(&plain).to_string())
     };
     Ok(AiSettings {
@@ -168,12 +171,18 @@ pub async fn chat_completion(
             crate::engine::extract::truncate_public(&body, 300)
         ));
     }
-    let v: Value = serde_json::from_str(&body)
-        .map_err(|_| format!("AI endpoint returned malformed JSON: {}", crate::engine::extract::truncate_public(&body, 200)))?;
-    let choice = v
-        .pointer("/choices/0/message")
-        .cloned()
-        .ok_or_else(|| format!("AI endpoint returned no choice: {}", crate::engine::extract::truncate_public(&body, 200)))?;
+    let v: Value = serde_json::from_str(&body).map_err(|_| {
+        format!(
+            "AI endpoint returned malformed JSON: {}",
+            crate::engine::extract::truncate_public(&body, 200)
+        )
+    })?;
+    let choice = v.pointer("/choices/0/message").cloned().ok_or_else(|| {
+        format!(
+            "AI endpoint returned no choice: {}",
+            crate::engine::extract::truncate_public(&body, 200)
+        )
+    })?;
     let tokens = v
         .pointer("/usage/total_tokens")
         .and_then(|t| t.as_u64())
@@ -189,7 +198,9 @@ pub fn tools_schema() -> Value {
 pub fn count_usage(app: &App, user: &str, tokens: u64) -> ApiResult<()> {
     let conn = app.db.0.lock().unwrap();
     let cap: i64 = conn
-        .query_row("SELECT daily_cap FROM ai_settings WHERE id = 1", [], |r| r.get(0))
+        .query_row("SELECT daily_cap FROM ai_settings WHERE id = 1", [], |r| {
+            r.get(0)
+        })
         .unwrap_or(100);
     let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
     conn.execute(
@@ -317,7 +328,9 @@ pub async fn run_turn(
                 .unwrap_or("")
                 .to_string();
             let args: Value = serde_json::from_str(
-                call.pointer("/function/arguments").and_then(|a| a.as_str()).unwrap_or("{}"),
+                call.pointer("/function/arguments")
+                    .and_then(|a| a.as_str())
+                    .unwrap_or("{}"),
             )
             .unwrap_or(json!({}));
 
@@ -337,7 +350,10 @@ pub async fn run_turn(
                     )
                 }
                 Ok(v) => (v, false),
-                Err(e) => (json!({"status": "error", "error": e.message, "code": e.code}), false),
+                Err(e) => (
+                    json!({"status": "error", "error": e.message, "code": e.code}),
+                    false,
+                ),
             };
             all_calls.push(json!({
                 "name": name,
@@ -361,13 +377,19 @@ pub async fn run_turn(
             conn.execute(
                 "INSERT INTO ai_messages(session_id, role, content, tool_trace, created_at)
                  VALUES(?1, 'assistant', ?2, ?3, ?4)",
-                rusqlite::params![session_id, text, trace.to_string(), chrono::Utc::now().to_rfc3339()],
+                rusqlite::params![
+                    session_id,
+                    text,
+                    trace.to_string(),
+                    chrono::Utc::now().to_rfc3339()
+                ],
             )?;
         }
     }
 
     if final_text.is_empty() && !all_calls.is_empty() {
-        final_text = "Done — see the tool results above. Ask me to continue if anything is missing.".into();
+        final_text =
+            "Done — see the tool results above. Ask me to continue if anything is missing.".into();
     }
     if !final_text.is_empty() {
         let conn = app.db.0.lock().unwrap();
@@ -402,7 +424,9 @@ pub async fn execute_tool(
     let actor = {
         let conn = app.db.0.lock().unwrap();
         let model: String = conn
-            .query_row("SELECT model FROM ai_settings WHERE id = 1", [], |r| r.get(0))
+            .query_row("SELECT model FROM ai_settings WHERE id = 1", [], |r| {
+                r.get(0)
+            })
             .unwrap_or_else(|_| "unknown".into());
         format!("ai:{model}")
     };
@@ -416,15 +440,21 @@ pub async fn execute_tool(
             )?;
             let rows = stmt
                 .query_map([], |r| {
-                    Ok(json!({"id": r.get::<_,i64>(0)?, "name": r.get::<_,String>(1)?,
+                    Ok(
+                        json!({"id": r.get::<_,i64>(0)?, "name": r.get::<_,String>(1)?,
                               "domain": r.get::<_,String>(2)?, "status": r.get::<_,String>(3)?,
-                              "version": r.get::<_,i64>(4)?}))
+                              "version": r.get::<_,i64>(4)?}),
+                    )
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(json!({"recipes": rows}))
         }
         "list_runs" => {
-            let limit = args.get("limit").and_then(|l| l.as_i64()).unwrap_or(20).clamp(1, 50);
+            let limit = args
+                .get("limit")
+                .and_then(|l| l.as_i64())
+                .unwrap_or(20)
+                .clamp(1, 50);
             let conn = app.db.0.lock().unwrap();
             let mut stmt = conn.prepare(&format!(
                 "SELECT id, recipe_name, status, error_code, started_at FROM runs ORDER BY id DESC LIMIT {limit}"
@@ -446,13 +476,19 @@ pub async fn execute_tool(
             )?;
             let steps = stmt
                 .query_map(rusqlite::params![id], |r| {
-                    Ok(json!({"idx": r.get::<_,i64>(0)?, "name": r.get::<_,String>(1)?,
+                    Ok(
+                        json!({"idx": r.get::<_,i64>(0)?, "name": r.get::<_,String>(1)?,
                               "kind": r.get::<_,String>(2)?, "status": r.get::<_,String>(3)?,
-                              "detail": r.get::<_,String>(4)?}))
+                              "detail": r.get::<_,String>(4)?}),
+                    )
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             let status: String = conn
-                .query_row("SELECT status FROM runs WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+                .query_row(
+                    "SELECT status FROM runs WHERE id = ?1",
+                    rusqlite::params![id],
+                    |r| r.get(0),
+                )
                 .map_err(|_| ApiError::not_found("Run not found"))?;
             Ok(json!({"run_id": id, "status": status, "steps": steps}))
         }
@@ -463,22 +499,25 @@ pub async fn execute_tool(
             )?;
             let rows = stmt
                 .query_map([], |r| {
-                    Ok(json!({"id": r.get::<_,i64>(0)?, "label": r.get::<_,String>(1)?,
+                    Ok(
+                        json!({"id": r.get::<_,i64>(0)?, "label": r.get::<_,String>(1)?,
                               "engine": r.get::<_,String>(2)?, "os": r.get::<_,String>(3)?,
-                              "status": r.get::<_,String>(4)?}))
+                              "status": r.get::<_,String>(4)?}),
+                    )
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(json!({"profiles": rows}))
         }
         "list_providers" => {
             let conn = app.db.0.lock().unwrap();
-            let mut stmt = conn.prepare(
-                "SELECT id, kind, name, enabled FROM providers ORDER BY id",
-            )?;
+            let mut stmt =
+                conn.prepare("SELECT id, kind, name, enabled FROM providers ORDER BY id")?;
             let rows = stmt
                 .query_map([], |r| {
-                    Ok(json!({"id": r.get::<_,i64>(0)?, "kind": r.get::<_,String>(1)?,
-                              "name": r.get::<_,String>(2)?, "enabled": r.get::<_,i64>(3)? == 1}))
+                    Ok(
+                        json!({"id": r.get::<_,i64>(0)?, "kind": r.get::<_,String>(1)?,
+                              "name": r.get::<_,String>(2)?, "enabled": r.get::<_,i64>(3)? == 1}),
+                    )
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(json!({"providers": rows}))
@@ -491,8 +530,10 @@ pub async fn execute_tool(
             )?;
             let rows = stmt
                 .query_map([], |r| {
-                    Ok(json!({"id": r.get::<_,i64>(0)?, "workspace_id": r.get::<_,i64>(1)?,
-                              "workspace": r.get::<_,String>(2)?, "domain": r.get::<_,String>(3)?}))
+                    Ok(
+                        json!({"id": r.get::<_,i64>(0)?, "workspace_id": r.get::<_,i64>(1)?,
+                              "workspace": r.get::<_,String>(2)?, "domain": r.get::<_,String>(3)?}),
+                    )
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(json!({"allowlist": rows}))
@@ -503,7 +544,10 @@ pub async fn execute_tool(
             let name = arg_str(args, "name")?;
             let domain = arg_str(args, "domain")?;
             let steps = args.get("steps").cloned().unwrap_or(json!([]));
-            let description = args.get("description").and_then(|d| d.as_str()).unwrap_or("");
+            let description = args
+                .get("description")
+                .and_then(|d| d.as_str())
+                .unwrap_or("");
             let domain = crate::routes::workspaces::normalize_domain(&domain)?;
             let steps = crate::routes::recipes::normalize_steps(&steps)?;
             let conn = app.db.0.lock().unwrap();
@@ -521,7 +565,14 @@ pub async fn execute_tool(
                 ],
             )?;
             let id = conn.last_insert_rowid();
-            crate::audit::record(&conn, &actor, "ai_recipe_created", &format!("recipe:#{id}"), "ok", &format!("name='{name}' domain={domain}"))?;
+            crate::audit::record(
+                &conn,
+                &actor,
+                "ai_recipe_created",
+                &format!("recipe:#{id}"),
+                "ok",
+                &format!("name='{name}' domain={domain}"),
+            )?;
             Ok(json!({
                 "status": "created_draft",
                 "recipe_id": id,
@@ -535,13 +586,20 @@ pub async fn execute_tool(
             let domain = crate::routes::workspaces::normalize_domain(&domain)?;
             let conn = app.db.0.lock().unwrap();
             let ws_name: String = conn
-                .query_row("SELECT name FROM workspaces WHERE id = ?1", rusqlite::params![ws_id], |r| r.get(0))
+                .query_row(
+                    "SELECT name FROM workspaces WHERE id = ?1",
+                    rusqlite::params![ws_id],
+                    |r| r.get(0),
+                )
                 .map_err(|_| ApiError::not_found("Workspace not found"))?;
             let exists: i64 = conn.query_row(
                 "SELECT COUNT(*) FROM workspace_domains WHERE workspace_id = ?1 AND domain = ?2 COLLATE NOCASE",
                 rusqlite::params![ws_id, domain], |r| r.get(0))?;
             if exists > 0 {
-                return Err(ApiError::conflict("DOMAIN_EXISTS", "Domain already in this allowlist"));
+                return Err(ApiError::conflict(
+                    "DOMAIN_EXISTS",
+                    "Domain already in this allowlist",
+                ));
             }
             conn.execute(
                 "INSERT INTO workspace_domains(workspace_id, domain, acknowledged_by, created_at)
@@ -549,7 +607,14 @@ pub async fn execute_tool(
                 rusqlite::params![ws_id, domain, actor, chrono::Utc::now().to_rfc3339()],
             )?;
             let id = conn.last_insert_rowid();
-            crate::audit::record(&conn, &actor, "ai_domain_added", &format!("workspace:{ws_name}"), "ok", &format!("domain='{domain}'"))?;
+            crate::audit::record(
+                &conn,
+                &actor,
+                "ai_domain_added",
+                &format!("workspace:{ws_name}"),
+                "ok",
+                &format!("domain='{domain}'"),
+            )?;
             Ok(json!({"status": "added", "id": id, "domain": domain, "workspace": ws_name}))
         }
         "run_recipe" => {
@@ -564,7 +629,9 @@ pub async fn execute_tool(
                 recorded: false,
             };
             let run_id = crate::runner::start_run(app, &actor, &input)?;
-            Ok(json!({"status": "started", "run_id": run_id, "hint": "The run page shows the live timeline."}))
+            Ok(
+                json!({"status": "started", "run_id": run_id, "hint": "The run page shows the live timeline."}),
+            )
         }
         "stop_run" => {
             let run_id = arg_id(args, "run_id")?;
@@ -588,7 +655,11 @@ pub async fn execute_tool(
             let fp = fp.unwrap_or_else(|| crate::fingerprint::Fingerprint::suggest(&os));
             let conn = app.db.0.lock().unwrap();
             let now = chrono::Utc::now().to_rfc3339();
-            let status = if engine == "fixture" { "ready (simulation)" } else { "ready (live provider)" };
+            let status = if engine == "fixture" {
+                "ready (simulation)"
+            } else {
+                "ready (live provider)"
+            };
             conn.execute(
                 "INSERT INTO browser_profiles(label, engine, os_target, workspace_id, notes, status, provider_id, fingerprint_json, created_by, created_at)
                  VALUES(?1, ?2, ?3, NULL, ?4, ?5, NULL, ?6, ?7, ?8)",
@@ -604,7 +675,14 @@ pub async fn execute_tool(
                 ],
             )?;
             let id = conn.last_insert_rowid();
-            crate::audit::record(&conn, &actor, "ai_profile_created", &format!("profile:#{id}"), "ok", &format!("label='{label}' os={os}"))?;
+            crate::audit::record(
+                &conn,
+                &actor,
+                "ai_profile_created",
+                &format!("profile:#{id}"),
+                "ok",
+                &format!("label='{label}' os={os}"),
+            )?;
             Ok(json!({"status": "created", "profile_id": id, "fingerprint": fp}))
         }
         "explore_url" => {
@@ -615,7 +693,14 @@ pub async fn execute_tool(
                 let conn = app.db.0.lock().unwrap();
                 crate::runner::guard_explore_host(&conn, &host)?;
             }
-            let snapshot_id = crate::runner::run_explore(app, &actor, &url, provider_id, args.get("profile_id").and_then(|p| p.as_i64())).await?;
+            let snapshot_id = crate::runner::run_explore(
+                app,
+                &actor,
+                &url,
+                provider_id,
+                args.get("profile_id").and_then(|p| p.as_i64()),
+            )
+            .await?;
             let conn = app.db.0.lock().unwrap();
             let payload: String = conn
                 .query_row(
@@ -658,7 +743,9 @@ pub async fn execute_tool(
                 _ => format!(
                     "Remove allowlist entry '{}' from workspace {}",
                     args.get("domain").and_then(|n| n.as_str()).unwrap_or("?"),
-                    args.get("workspace_id").and_then(|r| r.as_i64()).unwrap_or(0)
+                    args.get("workspace_id")
+                        .and_then(|r| r.as_i64())
+                        .unwrap_or(0)
                 ),
             };
             let pending = PendingAction {
@@ -697,20 +784,45 @@ pub async fn execute_confirmed(
             let id = arg_id(args, "recipe_id")?;
             let conn = app.db.0.lock().unwrap();
             let recipe_name: String = conn
-                .query_row("SELECT name FROM recipes WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+                .query_row(
+                    "SELECT name FROM recipes WHERE id = ?1",
+                    rusqlite::params![id],
+                    |r| r.get(0),
+                )
                 .map_err(|_| ApiError::not_found("Recipe not found"))?;
             conn.execute("DELETE FROM recipes WHERE id = ?1", rusqlite::params![id])?;
-            crate::audit::record(&conn, actor, "ai_recipe_deleted", &format!("recipe:{recipe_name}"), "ok", "via AI confirmation card")?;
+            crate::audit::record(
+                &conn,
+                actor,
+                "ai_recipe_deleted",
+                &format!("recipe:{recipe_name}"),
+                "ok",
+                "via AI confirmation card",
+            )?;
             Ok(json!({"deleted": recipe_name}))
         }
         "delete_profile" => {
             let id = arg_id(args, "profile_id")?;
             let conn = app.db.0.lock().unwrap();
             let label: String = conn
-                .query_row("SELECT label FROM browser_profiles WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+                .query_row(
+                    "SELECT label FROM browser_profiles WHERE id = ?1",
+                    rusqlite::params![id],
+                    |r| r.get(0),
+                )
                 .map_err(|_| ApiError::not_found("Profile not found"))?;
-            conn.execute("DELETE FROM browser_profiles WHERE id = ?1", rusqlite::params![id])?;
-            crate::audit::record(&conn, actor, "ai_profile_deleted", &format!("profile:{label}"), "ok", "via AI confirmation card")?;
+            conn.execute(
+                "DELETE FROM browser_profiles WHERE id = ?1",
+                rusqlite::params![id],
+            )?;
+            crate::audit::record(
+                &conn,
+                actor,
+                "ai_profile_deleted",
+                &format!("profile:{label}"),
+                "ok",
+                "via AI confirmation card",
+            )?;
             Ok(json!({"deleted": label}))
         }
         "remove_allowlist_entry" => {
@@ -724,10 +836,19 @@ pub async fn execute_confirmed(
             if n == 0 {
                 return Err(ApiError::not_found("Allowlist entry not found"));
             }
-            crate::audit::record(&conn, actor, "ai_domain_removed", "workspaces", "ok", &format!("domain='{domain}'"))?;
+            crate::audit::record(
+                &conn,
+                actor,
+                "ai_domain_removed",
+                "workspaces",
+                "ok",
+                &format!("domain='{domain}'"),
+            )?;
             Ok(json!({"removed": domain}))
         }
-        other => Err(ApiError::invalid(format!("'{other}' is not a guarded action"))),
+        other => Err(ApiError::invalid(format!(
+            "'{other}' is not a guarded action"
+        ))),
     }
 }
 
