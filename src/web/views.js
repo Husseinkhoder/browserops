@@ -372,6 +372,137 @@ function newEgressModal(refresh) {
 }
 
 // ---------------------------------------------------------------------------
+// Browser providers (v0.2 F1) — chromium / donut / camoufox
+// ---------------------------------------------------------------------------
+// Probe outcomes are kept per provider for the lifetime of the page so the
+// Status column keeps showing the last real result instead of pretending.
+const providerProbe = {};
+
+async function viewProviders(root) {
+  const head = pageHead('Browser providers', 'Choose which engine launches sessions: a local Chromium-family executable, the Donut API or a Camoufox launcher. API keys are sealed into the vault (AES-256-GCM) and are never returned by any API.');
+  root.append(head, banner('info', '<b>Capability honesty:</b> a probe reports only what was actually found — an executable on disk, a reachable API or a launcher. Nothing is faked; see <b>docs/PROVIDER_MATRIX.md</b>.'),
+    spinnerBlock());
+  let data;
+  try { data = await API.get('/api/providers'); } catch (e) { root.innerHTML = ''; root.append(head, errorCard(e)); return; }
+  root.innerHTML = '';
+  head.append(canOperate() ? button('New provider', { cls: 'primary', icon: 'plus', onclick: () => newProviderModal(viewProviders.bind(null, root)) }) : null);
+  root.append(head);
+
+  if (!data.providers.length) {
+    root.append(h('div', { class: 'card' }, emptyState('plug', 'No browser providers yet',
+      'Register a Chromium executable, a Donut API endpoint or a Camoufox launcher. Runs pick the enabled provider when launching their profile.',
+      canOperate() ? button('New provider', { cls: 'primary', icon: 'plus', onclick: () => newProviderModal(viewProviders.bind(null, root)) }) : null)));
+    return;
+  }
+
+  root.append(h('div', { class: 'card' },
+    table(['Name', 'Kind', 'Endpoint / executable', 'Headless', 'API key', 'Status', 'Enabled', 'Created', ''],
+      data.providers.map((p) => {
+        const probe = providerProbe[p.id];
+        const statusCell = probe
+          ? h('td', { title: probe.detail }, pill(probe.status))
+          : h('td', { title: 'Run a probe to check this provider' }, pill('unverified'));
+        return h('tr', {},
+          h('td', {}, h('b', {}, p.name)),
+          h('td', { class: 'mono' }, p.kind),
+          h('td', { class: 'mono muted' }, p.base_url || p.executable_path || p.profile_ref || '—'),
+          h('td', {}, pill(p.headless ? 'ok' : 'off'), h('span', { class: 'muted small' }, p.headless ? ' yes' : ' no')),
+          h('td', {}, pill(p.has_api_key ? 'ok' : 'off'), h('span', { class: 'muted small' }, p.has_api_key ? ' sealed' : ' none')),
+          statusCell,
+          h('td', {}, pill(p.enabled ? 'active' : 'off')),
+          h('td', { class: 'muted' }, fmtDate(p.created_at)),
+          h('td', { class: 'right' },
+            canOperate() ? iconBtn('refresh', async () => {
+              const res = await API.post('/api/providers/' + p.id + '/probe');
+              providerProbe[p.id] = { status: res.status, detail: res.detail };
+              toast('Probe "' + p.name + '": ' + res.status + ' — ' + res.detail, res.status === 'ready' ? 'ok' : 'warn');
+              viewProviders(root);
+            }, 'Probe health') : null,
+            isAdmin() ? iconBtn('edit', () => editProviderModal(p, viewProviders.bind(null, root)), 'Edit provider') : null,
+            isAdmin() ? iconBtn('trash', async () => {
+              if (await confirmDialog(`Delete provider "${p.name}"?`, { danger: true })) {
+                await API.del('/api/providers/' + p.id); toast('Provider deleted'); viewProviders(root);
+              }
+            }, 'Delete provider') : null));
+      }))));
+}
+
+const PROVIDER_KINDS = [
+  { value: 'chromium', label: 'chromium — local Chromium/Chrome/Edge/Brave (implemented)' },
+  { value: 'donut', label: 'donut — Donut remote-browser API (implemented)' },
+  { value: 'camoufox', label: 'camoufox — Camoufox stealth launcher (implemented)' },
+];
+
+function providerFormBody(p) {
+  const kindSel = select(PROVIDER_KINDS, p ? p.kind : 'chromium');
+  const nameIn = input({ placeholder: 'e.g. Local Chrome', value: p ? p.name : '' });
+  const exeIn = input({ placeholder: 'e.g. C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (optional — auto-detected if empty)', value: p ? p.executable_path : '' });
+  const urlIn = input({ placeholder: 'e.g. http://127.0.0.1:5055', value: p ? p.base_url : '' });
+  const refIn = input({ placeholder: 'Donut profile reference (optional)', value: p ? p.profile_ref : '' });
+  const headlessChk = h('input', { type: 'checkbox', checked: p ? p.headless : false });
+  const enabledChk = h('input', { type: 'checkbox', checked: p ? p.enabled : true });
+  const keyIn = input({ type: 'password', placeholder: p && p.has_api_key ? 'stored — leave empty to keep' : 'provider API key (optional)' });
+  const clearKeyChk = h('input', { type: 'checkbox' });
+  return {
+    kindSel, nameIn, exeIn, urlIn, refIn, headlessChk, enabledChk, keyIn, clearKeyChk,
+    node: h('div', {},
+      field('Kind', kindSel, 'chromium launches a local executable; donut talks to a remote API; camoufox wraps a stealth launcher.'),
+      field('Name', nameIn),
+      field('Executable path (chromium)', exeIn, 'Leave empty to auto-detect a Chromium-family browser on PATH.'),
+      field('Base URL (donut)', urlIn, 'API root of the Donut service, without /v1.'),
+      field('Profile reference (donut)', refIn),
+      field('API key', keyIn, 'Sealed with AES-256-GCM before it touches the database; it can never be read back.'),
+      p && p.has_api_key ? h('label', { class: 'field-check', style: 'margin:4px 0 10px' }, clearKeyChk, ' Remove the stored API key') : null,
+      h('div', { style: 'display:flex;gap:18px;margin:6px 0 4px' },
+        h('label', { class: 'field-check' }, headlessChk, ' Headless'),
+        h('label', { class: 'field-check' }, enabledChk, ' Enabled'))),
+  };
+}
+
+function newProviderModal(refresh) {
+  const f = providerFormBody(null);
+  openModal({
+    title: 'New browser provider',
+    body: f.node,
+    footer: (close) => [
+      h('button', { class: 'btn', onclick: close }, 'Cancel'),
+      button('Create provider', { cls: 'primary', onclick: async () => {
+        const body = {
+          kind: f.kindSel.value, name: f.nameIn.value,
+          executable_path: f.exeIn.value, base_url: f.urlIn.value, profile_ref: f.refIn.value,
+          headless: f.headlessChk.checked, enabled: f.enabledChk.checked,
+        };
+        if (f.keyIn.value.trim()) body.api_key = f.keyIn.value;
+        await API.post('/api/providers', body);
+        toast('Provider created'); close(); refresh && refresh();
+      } }),
+    ],
+  });
+}
+
+function editProviderModal(p, refresh) {
+  const f = providerFormBody(p);
+  openModal({
+    title: 'Edit provider — ' + p.name,
+    body: f.node,
+    footer: (close) => [
+      h('button', { class: 'btn', onclick: close }, 'Cancel'),
+      button('Save changes', { cls: 'primary', onclick: async () => {
+        const body = {
+          kind: f.kindSel.value, name: f.nameIn.value,
+          executable_path: f.exeIn.value, base_url: f.urlIn.value, profile_ref: f.refIn.value,
+          headless: f.headlessChk.checked, enabled: f.enabledChk.checked,
+        };
+        if (f.clearKeyChk.checked) body.api_key = '';
+        else if (f.keyIn.value.trim()) body.api_key = f.keyIn.value;
+        await API.patch('/api/providers/' + p.id, body);
+        toast('Provider updated'); close(); refresh && refresh();
+      } }),
+    ],
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Recipes
 // ---------------------------------------------------------------------------
 async function viewRecipes(root) {
@@ -814,6 +945,7 @@ window.VIEWS = {
   users: viewUsers,
   workspaces: viewWorkspaces,
   profiles: viewProfiles,
+  providers: viewProviders,
   network: viewNetwork,
   recipes: viewRecipes,
   recipeEditor: viewRecipeEditor,
