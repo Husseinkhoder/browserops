@@ -9,6 +9,7 @@ pub const STYLES_CSS: &str = include_str!("styles.css");
 pub const API_JS: &str = include_str!("api.js");
 pub const UI_JS: &str = include_str!("ui.js");
 pub const VIEWS_JS: &str = include_str!("views.js");
+pub const AI_JS: &str = include_str!("ai.js");
 pub const APP_JS: &str = include_str!("app.js");
 pub const FIXTURE_HTML: &str = include_str!("fixture.html");
 pub const FPCHECK_HTML: &str = include_str!("fpcheck.html");
@@ -49,6 +50,7 @@ pub fn router() -> Router<Arc<crate::App>> {
         .route("/api.js", get(|| async { js(API_JS) }))
         .route("/ui.js", get(|| async { js(UI_JS) }))
         .route("/views.js", get(|| async { js(VIEWS_JS) }))
+        .route("/ai.js", get(|| async { js(AI_JS) }))
         .route("/app.js", get(|| async { js(APP_JS) }))
         .route("/favicon.svg", get(|| async { svg() }))
         .route("/fixture", get(|| async { Html(FIXTURE_HTML) }))
