@@ -183,7 +183,8 @@ pub const RECORDER_JS: &str = r#"(() => {
 
 /// Activates the recorder ON state in the current document (call after
 /// every navigation; add_script_on_new_document covers future documents).
-pub const RECORDER_ON_JS: &str = "(() => { window.__browseropsRecorderEnabled = true; return 'on'; })()";
+pub const RECORDER_ON_JS: &str =
+    "(() => { window.__browseropsRecorderEnabled = true; return 'on'; })()";
 /// Recorder OFF state.
 pub const RECORDER_OFF_JS: &str =
     "(() => { window.__browseropsRecorderEnabled = false; return 'off'; })()";
@@ -235,7 +236,10 @@ pub fn convert_events(events: &[Value], base_url: &str) -> Conversion {
                     dropped.push("click with no stable selector".into());
                     continue;
                 }
-                let label = ev.get("label").and_then(|l| l.as_str()).unwrap_or("element");
+                let label = ev
+                    .get("label")
+                    .and_then(|l| l.as_str())
+                    .unwrap_or("element");
                 steps.push(json!({
                     "name": format!("Click {}", truncate(label, 40)), "kind": "click",
                     "selector": selector, "ms": 300, "value": "", "human_gate": false
@@ -247,7 +251,11 @@ pub fn convert_events(events: &[Value], base_url: &str) -> Conversion {
                     dropped.push("typing with no stable selector".into());
                     continue;
                 }
-                let value = ev.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let value = ev
+                    .get("value")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 if last_type_selector.as_deref() == Some(selector.as_str()) {
                     if let Some(last) = steps.last_mut() {
                         last["value"] = json!(value);
@@ -277,8 +285,15 @@ pub fn convert_events(events: &[Value], base_url: &str) -> Conversion {
                     dropped.push("select with no stable selector".into());
                     continue;
                 }
-                let value = ev.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let label = ev.get("label").and_then(|l| l.as_str()).unwrap_or("dropdown");
+                let value = ev
+                    .get("value")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let label = ev
+                    .get("label")
+                    .and_then(|l| l.as_str())
+                    .unwrap_or("dropdown");
                 steps.push(json!({
                     "name": format!("Select {}", truncate(label, 40)), "kind": "select",
                     "selector": selector, "ms": 300, "value": value, "human_gate": false
@@ -286,10 +301,17 @@ pub fn convert_events(events: &[Value], base_url: &str) -> Conversion {
                 last_type_selector = None;
             }
             "enter" => {
-                notes.push("Enter keypress recorded — recipes re-submit via the submit step instead".into());
+                notes.push(
+                    "Enter keypress recorded — recipes re-submit via the submit step instead"
+                        .into(),
+                );
             }
             "submit" => {
-                let selector = if selector.is_empty() { String::new() } else { selector };
+                let selector = if selector.is_empty() {
+                    String::new()
+                } else {
+                    selector
+                };
                 steps.push(json!({
                     "name": "Submit form", "kind": "submit", "selector": selector,
                     "ms": 800, "value": "", "human_gate": true
@@ -300,10 +322,19 @@ pub fn convert_events(events: &[Value], base_url: &str) -> Conversion {
         }
     }
 
-    if !steps.is_empty() && steps.last().and_then(|s| s.get("kind").and_then(|k| k.as_str())) != Some("submit") {
+    if !steps.is_empty()
+        && steps
+            .last()
+            .and_then(|s| s.get("kind").and_then(|k| k.as_str()))
+            != Some("submit")
+    {
         notes.push("No submit captured — the flow was recorded without a form submission".into());
     }
-    Conversion { steps, dropped, notes }
+    Conversion {
+        steps,
+        dropped,
+        notes,
+    }
 }
 
 /// Public-safe truncation helper shared with the AI client (kept here so the

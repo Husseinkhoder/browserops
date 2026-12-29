@@ -232,7 +232,11 @@ pub async fn create(
     let conn = app.db.0.lock().unwrap();
     if let Some(pid) = body.provider_id {
         let ok: i64 = conn
-            .query_row("SELECT COUNT(*) FROM providers WHERE id = ?1", rusqlite::params![pid], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM providers WHERE id = ?1",
+                rusqlite::params![pid],
+                |r| r.get(0),
+            )
             .unwrap_or(0);
         if ok == 0 {
             return Err(ApiError::invalid("Provider does not exist"));

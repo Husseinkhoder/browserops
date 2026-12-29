@@ -256,8 +256,12 @@ async fn launch_donut(
         429 => return Err("Donut rate limit (429) — wait and retry".into()),
         code => return Err(format!("Donut launch returned HTTP {code}: {}", truncate(&body, 300))),
     }
-    let v: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|_| format!("Donut launch returned a non-JSON body: {}", truncate(&body, 300)))?;
+    let v: serde_json::Value = serde_json::from_str(&body).map_err(|_| {
+        format!(
+            "Donut launch returned a non-JSON body: {}",
+            truncate(&body, 300)
+        )
+    })?;
     let port = v
         .get("remote_debugging_port")
         .and_then(|p| p.as_u64())
@@ -303,10 +307,16 @@ pub struct ProbeOutcome {
 
 impl ProbeOutcome {
     fn ready(detail: impl Into<String>) -> Self {
-        Self { status: "ready".into(), detail: detail.into() }
+        Self {
+            status: "ready".into(),
+            detail: detail.into(),
+        }
     }
     fn failed(status: &str, detail: impl Into<String>) -> Self {
-        Self { status: status.into(), detail: detail.into() }
+        Self {
+            status: status.into(),
+            detail: detail.into(),
+        }
     }
 }
 
@@ -416,9 +426,15 @@ mod tests {
 
     #[test]
     fn kinds_parse() {
-        assert_eq!(ProviderKind::parse("chromium"), Some(ProviderKind::LocalChromium));
+        assert_eq!(
+            ProviderKind::parse("chromium"),
+            Some(ProviderKind::LocalChromium)
+        );
         assert_eq!(ProviderKind::parse("donut"), Some(ProviderKind::Donut));
-        assert_eq!(ProviderKind::parse("camoufox"), Some(ProviderKind::Camoufox));
+        assert_eq!(
+            ProviderKind::parse("camoufox"),
+            Some(ProviderKind::Camoufox)
+        );
         assert_eq!(ProviderKind::parse("nope"), None);
     }
 

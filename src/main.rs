@@ -1,14 +1,3 @@
-use axum::extract::State;
-use axum::response::IntoResponse;
-use axum::routing::get;
-use axum::{Json, Router};
-use serde_json::json;
-use std::path::PathBuf;
-use std::sync::Arc;
-
-mod appstate;
-pub use appstate::App;
-
 mod ai;
 mod audit;
 mod auth;
@@ -23,10 +12,22 @@ mod target;
 mod vault;
 mod web;
 
-use axum::http::Request;
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
 use axum::middleware::Next;
-use axum::response::Response;
-use axum::extract::Request as ExtractedRequest;
+use axum::response::{IntoResponse, Json, Response};
+use serde_json::json;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+pub struct App {
+    pub db: db::Db,
+    pub vault: vault::Vault,
+    /// Guarded AI actions awaiting an Approve/Cancel card (F7).
+    pub ai_pending: ai::PendingActions,
+    /// Live provider sessions by run id (F1/F4).
+    pub live_sessions: runner::LiveSessions,
+}
 
 const PUBLIC_PATHS: &[&str] = &[
     "/",
@@ -91,14 +92,14 @@ fn extract_token(req: &Request) -> Option<String> {
     None
 }
 
-async fn fallback(req: ExtractedRequest) -> Response {
+async fn fallback(req: Request) -> Response {
     let path = req.uri().path();
     if !path.starts_with("/api/") {
         // SPA fallback: serve the shell for any non-API GET.
         return axum::response::Html(web::INDEX_HTML).into_response();
     }
     (
-        axum::http::StatusCode::NOT_FOUND,
+        StatusCode::NOT_FOUND,
         Json(json!({"error": {"code": "NOT_FOUND", "message": "Unknown API route"}})),
     )
         .into_response()
@@ -151,8 +152,16 @@ async fn main() {
                 flag_port = args.next().and_then(|v| v.parse().ok());
             }
             "--data-dir" => flag_data = args.next(),
-            _ => {
-                eprintln!("unknown flag '{arg}' — try --help");
+            "--help" | "-h" => {
+                println!(
+                    "BrowserOps Console {} — authorized browser automation & QA",
+                    env!("CARGO_PKG_VERSION")
+                );
+                println!("Usage: browserops.exe [--port 8787] [--data-dir ./data] [--no-open] [--version]");
+                return;
+            }
+            other => {
+                eprintln!("unknown flag '{other}' — try --help");
                 std::process::exit(2);
             }
         }
