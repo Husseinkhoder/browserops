@@ -1,17 +1,4 @@
-//! AI assistant HTTP surface (F7).
-//!
-//! Endpoints (registered in routes/mod.rs):
-//! - `GET /api/settings/ai` — settings (admin). The API key is never
-//!   returned; only whether one is configured.
-//! - `PUT /api/settings/ai` — update settings; the key is vault-sealed on
-//!   write and never persisted in plaintext.
-//! - `POST /api/ai/test` — one cheap completion to verify the endpoint works.
-//! - `POST /api/ai/chat` — one agent turn (user message → tools → reply).
-//! - `GET /api/ai/sessions` — session list for the drawer.
-//! - `GET /api/ai/sessions/:id` — full message + tool trace history.
-//! - `POST /api/ai/confirm` — approve/cancel a guarded action card.
-
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::json;
@@ -105,23 +92,38 @@ pub async fn put_settings(
         )?;
     }
     if let Some(t) = body.temperature {
-        tx.execute("UPDATE ai_settings SET temperature = ?1 WHERE id = 1", rusqlite::params![t])?;
+        tx.execute(
+            "UPDATE ai_settings SET temperature = ?1 WHERE id = 1",
+            rusqlite::params![t],
+        )?;
     }
     if let Some(mt) = body.max_tokens {
-        tx.execute("UPDATE ai_settings SET max_tokens = ?1 WHERE id = 1", rusqlite::params![mt])?;
+        tx.execute(
+            "UPDATE ai_settings SET max_tokens = ?1 WHERE id = 1",
+            rusqlite::params![mt],
+        )?;
     }
     if let Some(sp) = &body.system_prompt {
         let sp = sp.trim();
         if sp.len() > 4000 {
-            return Err(ApiError::invalid("System prompt must be at most 4000 characters"));
+            return Err(ApiError::invalid(
+                "System prompt must be at most 4000 characters",
+            ));
         }
         tx.execute(
             "UPDATE ai_settings SET system_prompt = ?1 WHERE id = 1",
-            rusqlite::params![if sp.is_empty() { ai::DEFAULT_SYSTEM_PROMPT } else { sp }],
+            rusqlite::params![if sp.is_empty() {
+                ai::DEFAULT_SYSTEM_PROMPT
+            } else {
+                sp
+            }],
         )?;
     }
     if let Some(cap) = body.daily_cap {
-        tx.execute("UPDATE ai_settings SET daily_cap = ?1 WHERE id = 1", rusqlite::params![cap])?;
+        tx.execute(
+            "UPDATE ai_settings SET daily_cap = ?1 WHERE id = 1",
+            rusqlite::params![cap],
+        )?;
     }
     if let Some(key) = &body.api_key {
         let key = key.trim();
@@ -150,10 +152,7 @@ pub async fn put_settings(
         "ai_settings_updated",
         "ai",
         "ok",
-        &format!(
-            "key_changed={}",
-            body.api_key.is_some()
-        ),
+        &format!("key_changed={}", body.api_key.is_some()),
     )?;
     Ok(Json(json!({"ok": true})))
 }
@@ -205,10 +204,16 @@ pub async fn chat(
         Some(id) => {
             let conn = app.db.0.lock().unwrap();
             let owner: String = conn
-                .query_row("SELECT user FROM ai_sessions WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+                .query_row(
+                    "SELECT user FROM ai_sessions WHERE id = ?1",
+                    rusqlite::params![id],
+                    |r| r.get(0),
+                )
                 .map_err(|_| ApiError::not_found("Session not found"))?;
             if owner != ctx.username && ctx.role != crate::auth::Role::Admin {
-                return Err(ApiError::forbidden("This AI session belongs to another user"));
+                return Err(ApiError::forbidden(
+                    "This AI session belongs to another user",
+                ));
             }
             id
         }
@@ -257,10 +262,16 @@ pub async fn get_session(
 ) -> ApiResult<Json<serde_json::Value>> {
     let conn = app.db.0.lock().unwrap();
     let owner: String = conn
-        .query_row("SELECT user FROM ai_sessions WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+        .query_row(
+            "SELECT user FROM ai_sessions WHERE id = ?1",
+            rusqlite::params![id],
+            |r| r.get(0),
+        )
         .map_err(|_| ApiError::not_found("Session not found"))?;
     if owner != ctx.username && ctx.role != crate::auth::Role::Admin {
-        return Err(ApiError::forbidden("This AI session belongs to another user"));
+        return Err(ApiError::forbidden(
+            "This AI session belongs to another user",
+        ));
     }
     let mut stmt = conn.prepare(
         "SELECT role, content, tool_trace, created_at FROM ai_messages
@@ -297,9 +308,13 @@ pub async fn confirm(
         .lock()
         .unwrap()
         .remove(&body.action_id)
-        .ok_or_else(|| ApiError::not_found("Confirmation request not found (it may already be resolved)"))?;
+        .ok_or_else(|| {
+            ApiError::not_found("Confirmation request not found (it may already be resolved)")
+        })?;
     if pending.user != ctx.username && ctx.role != crate::auth::Role::Admin {
-        return Err(ApiError::forbidden("This confirmation card belongs to another user"));
+        return Err(ApiError::forbidden(
+            "This confirmation card belongs to another user",
+        ));
     }
     if !body.approve {
         let conn = app.db.0.lock().unwrap();
@@ -311,13 +326,17 @@ pub async fn confirm(
             "cancelled",
             &pending.summary,
         )?;
-        return Ok(Json(json!({"ok": true, "approved": false, "summary": pending.summary})));
+        return Ok(Json(
+            json!({"ok": true, "approved": false, "summary": pending.summary}),
+        ));
     }
 
     let model: String = {
         let conn = app.db.0.lock().unwrap();
-        conn.query_row("SELECT model FROM ai_settings WHERE id = 1", [], |r| r.get(0))
-            .unwrap_or_else(|_| "unknown".into())
+        conn.query_row("SELECT model FROM ai_settings WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .unwrap_or_else(|_| "unknown".into())
     };
     let actor = format!("ai:{model}");
     let result = ai::execute_confirmed(&app, &actor, &pending.tool, &pending.args).await?;

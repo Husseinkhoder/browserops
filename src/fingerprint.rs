@@ -72,7 +72,10 @@ impl Fingerprint {
                 "Windows NT 10.0; Win64; x64",
                 "Win32",
                 &["1920x1080", "2560x1440", "1366x768"],
-                ("Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+                (
+                    "Google Inc. (NVIDIA)",
+                    "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+                ),
             ),
         };
         let screen = screens[(std::process::id() as usize) % screens.len()].to_string();
@@ -121,12 +124,18 @@ impl Fingerprint {
                 self.os
             ));
         }
-        if !self.ua.contains(&format!("Chrome/{}.0", self.browser_major)) {
+        if !self
+            .ua
+            .contains(&format!("Chrome/{}.0", self.browser_major))
+        {
             critical.push("UA version does not match the configured browser major".into());
         }
         let (w, _) = self.screen_wh();
         if mobile && w > 900 {
-            warnings.push("Mobile target with a desktop-sized screen — most mobile sessions are < 900px wide".into());
+            warnings.push(
+                "Mobile target with a desktop-sized screen — most mobile sessions are < 900px wide"
+                    .into(),
+            );
         }
         if !mobile && w < 700 {
             warnings.push("Desktop target with a very narrow screen".into());
@@ -345,7 +354,16 @@ mod tests {
     fn mask_script_covers_core_signals() {
         let fp = Fingerprint::suggest("windows");
         let js = fp.mask_script();
-        for needle in ["webdriver", "hardwareConcurrency", "deviceMemory", "plugins", "window.chrome", "UNMASKED", "timeZone", "languages"] {
+        for needle in [
+            "webdriver",
+            "hardwareConcurrency",
+            "deviceMemory",
+            "plugins",
+            "window.chrome",
+            "UNMASKED",
+            "timeZone",
+            "languages",
+        ] {
             assert!(js.contains(needle), "mask script missing {needle}");
         }
     }

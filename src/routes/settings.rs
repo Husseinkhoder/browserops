@@ -172,8 +172,15 @@ pub async fn providers_create(
         ],
     )?;
     let id = conn.last_insert_rowid();
-    if let Some(key) = body.api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
-        let sealed = app.vault.seal(key.as_bytes(), format!("provider:{id}").as_bytes());
+    if let Some(key) = body
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+    {
+        let sealed = app
+            .vault
+            .seal(key.as_bytes(), format!("provider:{id}").as_bytes());
         conn.execute(
             "UPDATE providers SET api_key_sealed = ?2 WHERE id = ?1",
             rusqlite::params![id, hex::encode(&sealed)],
@@ -199,35 +206,62 @@ pub async fn providers_update(
     require_admin(&ctx)?;
     let conn = app.db.0.lock().unwrap();
     let name: String = conn
-        .query_row("SELECT name FROM providers WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+        .query_row(
+            "SELECT name FROM providers WHERE id = ?1",
+            rusqlite::params![id],
+            |r| r.get(0),
+        )
         .map_err(|_| ApiError::not_found("Provider not found"))?;
     {
         let n = body.name.trim();
         if n.is_empty() || n.len() > 80 {
             return Err(ApiError::invalid("Provider name must be 1-80 characters"));
         }
-        conn.execute("UPDATE providers SET name = ?2 WHERE id = ?1", rusqlite::params![id, n])?;
+        conn.execute(
+            "UPDATE providers SET name = ?2 WHERE id = ?1",
+            rusqlite::params![id, n],
+        )?;
     }
     if let Some(v) = &body.executable_path {
-        conn.execute("UPDATE providers SET executable_path = ?2 WHERE id = ?1", rusqlite::params![id, v.trim()])?;
+        conn.execute(
+            "UPDATE providers SET executable_path = ?2 WHERE id = ?1",
+            rusqlite::params![id, v.trim()],
+        )?;
     }
     if let Some(v) = &body.base_url {
-        conn.execute("UPDATE providers SET base_url = ?2 WHERE id = ?1", rusqlite::params![id, v.trim()])?;
+        conn.execute(
+            "UPDATE providers SET base_url = ?2 WHERE id = ?1",
+            rusqlite::params![id, v.trim()],
+        )?;
     }
     if let Some(v) = &body.profile_ref {
-        conn.execute("UPDATE providers SET profile_ref = ?2 WHERE id = ?1", rusqlite::params![id, v.trim()])?;
+        conn.execute(
+            "UPDATE providers SET profile_ref = ?2 WHERE id = ?1",
+            rusqlite::params![id, v.trim()],
+        )?;
     }
     if let Some(v) = body.headless {
-        conn.execute("UPDATE providers SET headless = ?2 WHERE id = ?1", rusqlite::params![id, v as i64])?;
+        conn.execute(
+            "UPDATE providers SET headless = ?2 WHERE id = ?1",
+            rusqlite::params![id, v as i64],
+        )?;
     }
     if let Some(v) = body.enabled {
-        conn.execute("UPDATE providers SET enabled = ?2 WHERE id = ?1", rusqlite::params![id, v as i64])?;
+        conn.execute(
+            "UPDATE providers SET enabled = ?2 WHERE id = ?1",
+            rusqlite::params![id, v as i64],
+        )?;
     }
     if let Some(key) = body.api_key.as_deref().map(str::trim) {
         if key.is_empty() {
-            conn.execute("UPDATE providers SET api_key_sealed = '' WHERE id = ?1", rusqlite::params![id])?;
+            conn.execute(
+                "UPDATE providers SET api_key_sealed = '' WHERE id = ?1",
+                rusqlite::params![id],
+            )?;
         } else {
-            let sealed = app.vault.seal(key.as_bytes(), format!("provider:{id}").as_bytes());
+            let sealed = app
+                .vault
+                .seal(key.as_bytes(), format!("provider:{id}").as_bytes());
             conn.execute(
                 "UPDATE providers SET api_key_sealed = ?2 WHERE id = ?1",
                 rusqlite::params![id, hex::encode(&sealed)],
@@ -253,7 +287,11 @@ pub async fn providers_remove(
     require_admin(&ctx)?;
     let conn = app.db.0.lock().unwrap();
     let name: String = conn
-        .query_row("SELECT name FROM providers WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+        .query_row(
+            "SELECT name FROM providers WHERE id = ?1",
+            rusqlite::params![id],
+            |r| r.get(0),
+        )
         .map_err(|_| ApiError::not_found("Provider not found"))?;
     conn.execute("DELETE FROM providers WHERE id = ?1", rusqlite::params![id])?;
     audit::record(
