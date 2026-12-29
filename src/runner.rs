@@ -84,17 +84,22 @@ pub fn start_recording(app: &Arc<App>, actor: &str, run_id: i64) -> ApiResult<()
         )
         .map_err(|_| ApiError::not_found("Run not found"))?;
     if !ACTIVE_STATES.contains(&format!("'{status}'")) {
-        return Err(ApiError::conflict("INVALID_STATE", "Run is not active — recording needs a live run"));
+        return Err(ApiError::conflict(
+            "INVALID_STATE",
+            "Run is not active — recording needs a live run",
+        ));
     }
     if mode != "live" {
         return Err(ApiError::invalid(
             "Recording needs a live browser session — start the run with a provider (simulation runs cannot be recorded)",
         ));
     }
-    let handle = app
-        .live_sessions
-        .get(run_id)
-        .ok_or_else(|| ApiError::conflict("RECORDING_UNAVAILABLE", "The live session is not running yet — try again in a moment"))?;
+    let handle = app.live_sessions.get(run_id).ok_or_else(|| {
+        ApiError::conflict(
+            "RECORDING_UNAVAILABLE",
+            "The live session is not running yet — try again in a moment",
+        )
+    })?;
     handle.recorder_requested.store(1, Ordering::SeqCst);
     let url: Option<String> = handle
         .events
@@ -117,10 +122,9 @@ pub fn start_recording(app: &Arc<App>, actor: &str, run_id: i64) -> ApiResult<()
 /// until Stop & convert turns them into steps.
 pub fn stop_recording(app: &Arc<App>, actor: &str, run_id: i64) -> ApiResult<()> {
     let conn = app.db.0.lock().unwrap();
-    let handle = app
-        .live_sessions
-        .get(run_id)
-        .ok_or_else(|| ApiError::conflict("RECORDING_UNAVAILABLE", "No live session for this run"))?;
+    let handle = app.live_sessions.get(run_id).ok_or_else(|| {
+        ApiError::conflict("RECORDING_UNAVAILABLE", "No live session for this run")
+    })?;
     handle.recorder_requested.store(2, Ordering::SeqCst);
     let n: i64 = handle.events.lock().unwrap().len() as i64;
     audit::record(
@@ -138,9 +142,8 @@ pub fn stop_recording(app: &Arc<App>, actor: &str, run_id: i64) -> ApiResult<()>
 pub fn convert_recording(app: &Arc<App>, run_id: i64) -> ApiResult<Value> {
     let conn = app.db.0.lock().unwrap();
     let events_json: Vec<String> = {
-        let mut stmt = conn.prepare(
-            "SELECT payload_json FROM recorder_events WHERE run_id = ?1 ORDER BY id",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT payload_json FROM recorder_events WHERE run_id = ?1 ORDER BY id")?;
         let rows = stmt
             .query_map(rusqlite::params![run_id], |r| r.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
@@ -242,18 +245,18 @@ pub fn load_provider(
             format!("Provider '{name}' is disabled — enable it in Providers"),
         ));
     }
-    let kind = ProviderKind::parse(&kind)
-        .ok_or_else(|| ApiError::invalid("Provider kind is invalid"))?;
+    let kind =
+        ProviderKind::parse(&kind).ok_or_else(|| ApiError::invalid("Provider kind is invalid"))?;
     let key = if sealed.is_empty() {
         None
     } else {
-        let env = hex::decode(&sealed)
-            .map_err(|_| ApiError::invalid("Provider key envelope is corrupt — re-enter the API key"))?;
+        let env = hex::decode(&sealed).map_err(|_| {
+            ApiError::invalid("Provider key envelope is corrupt — re-enter the API key")
+        })?;
         let aad = format!("provider:{provider_id}");
-        let plain = app
-            .vault
-            .open(&env, aad.as_bytes())
-            .map_err(|_| ApiError::invalid("Provider key failed integrity verification — re-enter it"))?;
+        let plain = app.vault.open(&env, aad.as_bytes()).map_err(|_| {
+            ApiError::invalid("Provider key failed integrity verification — re-enter it")
+        })?;
         Some(String::from_utf8_lossy(&plain).to_string())
     };
     let cfg = engine::ProviderConfig {
@@ -410,7 +413,13 @@ pub async fn fingerprint_check(
 
     let session = engine::launch(kind, &cfg, key.as_deref())
         .await
-        .map_err(|e| ApiError::new(axum::http::StatusCode::UNPROCESSABLE_ENTITY, "PROVIDER_LAUNCH_FAILED", e))?;
+        .map_err(|e| {
+            ApiError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "PROVIDER_LAUNCH_FAILED",
+                e,
+            )
+        })?;
     let measured = async {
         let tab = crate::target::open_tab(session.http_port, "about:blank").await?;
         let mut cdp = CdpSession::connect(&tab.ws_url).await?;
@@ -429,13 +438,23 @@ pub async fn fingerprint_check(
     }
     .await;
     engine::teardown(session).await;
-    let measured = measured
-        .map_err(|e| ApiError::new(axum::http::StatusCode::UNPROCESSABLE_ENTITY, "FP_CHECK_FAILED", e))?;
+    let measured = measured.map_err(|e| {
+        ApiError::new(
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            "FP_CHECK_FAILED",
+            e,
+        )
+    })?;
 
     let (critical, warnings) = stored
         .as_ref()
         .map(|fp| fp.coherence_issues())
-        .unwrap_or_else(|| (vec!["No fingerprint stored on this profile — run with defaults".into()], vec![]));
+        .unwrap_or_else(|| {
+            (
+                vec!["No fingerprint stored on this profile — run with defaults".into()],
+                vec![],
+            )
+        });
     Ok(json!({
         "profile_id": profile_id,
         "provider": pname,
@@ -497,7 +516,11 @@ pub fn start_run(app: &Arc<App>, actor: &str, input: &RunInput) -> ApiResult<i64
         .map_err(|_| ApiError::not_found("Browser profile not found"))?;
 
     // Provider (live mode) — must exist and be enabled.
-    let mode = if input.provider_id.is_some() { "live" } else { "simulation" };
+    let mode = if input.provider_id.is_some() {
+        "live"
+    } else {
+        "simulation"
+    };
     if let Some(pid) = input.provider_id {
         load_provider(app, pid)?;
     }
@@ -738,7 +761,14 @@ async fn execute(
 
     if provider_id.is_some() {
         live_execute(
-            app, run_id, &recipe_name, steps, gate_required, provider_id, recorded, handle,
+            app,
+            run_id,
+            &recipe_name,
+            steps,
+            gate_required,
+            provider_id,
+            recorded,
+            handle,
         )
         .await;
         return;
@@ -897,7 +927,13 @@ async fn live_execute(
     let (kind, cfg, key, pname) = match load_provider(&app, provider_id) {
         Ok(v) => v,
         Err(e) => {
-            finish(&app, run_id, recipe_name, "failed", Some("PROVIDER_LAUNCH_FAILED"));
+            finish(
+                &app,
+                run_id,
+                recipe_name,
+                "failed",
+                Some("PROVIDER_LAUNCH_FAILED"),
+            );
             let conn = app.db.0.lock().unwrap();
             mark_step(&conn, run_id, 1, "failed", Some(&e.message));
             drop(conn);
@@ -908,9 +944,13 @@ async fn live_execute(
     // Profile fingerprint (F5) + launch.
     let profile_id: Option<i64> = {
         let conn = app.db.0.lock().unwrap();
-        conn.query_row("SELECT profile_id FROM runs WHERE id = ?1", rusqlite::params![run_id], |r| r.get(0))
-            .ok()
-            .flatten()
+        conn.query_row(
+            "SELECT profile_id FROM runs WHERE id = ?1",
+            rusqlite::params![run_id],
+            |r| r.get(0),
+        )
+        .ok()
+        .flatten()
     };
     let mask = profile_mask(&app, profile_id).await;
 
@@ -918,7 +958,13 @@ async fn live_execute(
     let session = match launched {
         Ok(s) => s,
         Err(e) => {
-            finish(&app, run_id, recipe_name, "failed", Some("PROVIDER_LAUNCH_FAILED"));
+            finish(
+                &app,
+                run_id,
+                recipe_name,
+                "failed",
+                Some("PROVIDER_LAUNCH_FAILED"),
+            );
             let conn = app.db.0.lock().unwrap();
             mark_step(&conn, run_id, 1, "failed", Some(&e));
             drop(conn);
@@ -938,7 +984,13 @@ async fn live_execute(
     {
         let conn = app.db.0.lock().unwrap();
         set_run_status(&conn, run_id, "launching");
-        mark_step(&conn, run_id, 1, "running", Some(&format!("starting {}", session.label)));
+        mark_step(
+            &conn,
+            run_id,
+            1,
+            "running",
+            Some(&format!("starting {}", session.label)),
+        );
     }
 
     // Open the recipe page tab.
@@ -960,20 +1012,44 @@ async fn live_execute(
                 c
             }
             Err(e) => {
-                finish(&app, run_id, recipe_name, "failed", Some("PROVIDER_LAUNCH_FAILED"));
+                finish(
+                    &app,
+                    run_id,
+                    recipe_name,
+                    "failed",
+                    Some("PROVIDER_LAUNCH_FAILED"),
+                );
                 {
                     let conn = app.db.0.lock().unwrap();
-                    mark_step(&conn, run_id, 1, "failed", Some(&format!("CDP connect failed: {e}")));
+                    mark_step(
+                        &conn,
+                        run_id,
+                        1,
+                        "failed",
+                        Some(&format!("CDP connect failed: {e}")),
+                    );
                 }
                 engine::teardown(session).await;
                 return;
             }
         },
         Err(e) => {
-            finish(&app, run_id, recipe_name, "failed", Some("PROVIDER_LAUNCH_FAILED"));
+            finish(
+                &app,
+                run_id,
+                recipe_name,
+                "failed",
+                Some("PROVIDER_LAUNCH_FAILED"),
+            );
             {
                 let conn = app.db.0.lock().unwrap();
-                mark_step(&conn, run_id, 1, "failed", Some(&format!("could not open a tab: {e}")));
+                mark_step(
+                    &conn,
+                    run_id,
+                    1,
+                    "failed",
+                    Some(&format!("could not open a tab: {e}")),
+                );
             }
             engine::teardown(session).await;
             return;
@@ -991,7 +1067,13 @@ async fn live_execute(
     }
     {
         let conn = app.db.0.lock().unwrap();
-        mark_step(&conn, run_id, 1, "done", Some(&format!("{} ready ({})", session.label, open_url)));
+        mark_step(
+            &conn,
+            run_id,
+            1,
+            "done",
+            Some(&format!("{} ready ({})", session.label, open_url)),
+        );
         set_run_status(&conn, run_id, "running");
     }
 
@@ -1038,7 +1120,9 @@ async fn live_execute(
                 );
                 set_run_status(&conn, run_id, "waiting_for_human");
             }
-            if let Err(code) = wait_for_gate_with_recorder(&app, run_id, idx, &mut cdp, &handle).await {
+            if let Err(code) =
+                wait_for_gate_with_recorder(&app, run_id, idx, &mut cdp, &handle).await
+            {
                 if code == "GATE_TIMEOUT" {
                     finish(&app, run_id, recipe_name, "failed", Some(code));
                 }
@@ -1101,7 +1185,11 @@ async fn live_execute(
     app.live_sessions.remove(run_id);
 }
 
-async fn cdp_init(cdp: &mut CdpSession, mask: &Option<String>, recorded: bool) -> Result<(), String> {
+async fn cdp_init(
+    cdp: &mut CdpSession,
+    mask: &Option<String>,
+    recorded: bool,
+) -> Result<(), String> {
     if let Some(js) = mask.as_deref() {
         cdp.add_script_on_new_document(js).await?;
         let _ = cdp.evaluate(js).await;
@@ -1109,7 +1197,8 @@ async fn cdp_init(cdp: &mut CdpSession, mask: &Option<String>, recorded: bool) -
     if recorded {
         // Install the recorder everywhere; ON is applied by the operator's
         // record toggle (start_recording), not silently at launch.
-        cdp.add_script_on_new_document(engine::extract::RECORDER_JS).await?;
+        cdp.add_script_on_new_document(engine::extract::RECORDER_JS)
+            .await?;
         cdp.add_binding("__browseropsRecorder").await?;
         let _ = cdp.evaluate(engine::extract::RECORDER_JS).await;
     }
@@ -1213,7 +1302,12 @@ async fn execute_step(
 }
 
 /// Drains recorder binding events, stores them and applies the ON/OFF switch.
-async fn drain_recorder(app: &Arc<App>, run_id: i64, cdp: &mut CdpSession, handle: &Arc<LiveHandle>) {
+async fn drain_recorder(
+    app: &Arc<App>,
+    run_id: i64,
+    cdp: &mut CdpSession,
+    handle: &Arc<LiveHandle>,
+) {
     // Apply pending operator switch requests.
     match handle.recorder_requested.swap(0, Ordering::SeqCst) {
         1 => {
@@ -1298,7 +1392,11 @@ struct PreflightFail {
 
 /// Runs every preflight check under short-lived locks and returns either the
 /// (recipe name, domain) pair or a terminal failure. NEVER calls finish().
-fn preflight(app: &Arc<App>, run_id: i64, provider_id: Option<i64>) -> Result<(String, String), PreflightFail> {
+fn preflight(
+    app: &Arc<App>,
+    run_id: i64,
+    provider_id: Option<i64>,
+) -> Result<(String, String), PreflightFail> {
     let conn = app.db.0.lock().unwrap();
     set_run_status(&conn, run_id, "preflight");
     mark_step(&conn, run_id, 0, "running", None);
@@ -1455,7 +1553,11 @@ fn preflight(app: &Arc<App>, run_id: i64, provider_id: Option<i64>) -> Result<(S
 
     let captcha_mode = setting(&conn, "captcha_mode");
     let mode: String = conn
-        .query_row("SELECT mode FROM runs WHERE id = ?1", rusqlite::params![run_id], |r| r.get(0))
+        .query_row(
+            "SELECT mode FROM runs WHERE id = ?1",
+            rusqlite::params![run_id],
+            |r| r.get(0),
+        )
         .unwrap_or_else(|_| "simulation".into());
     let detail = if captcha_mode == "auto" {
         format!(
