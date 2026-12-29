@@ -25,7 +25,7 @@ jobs:
       - run: cargo test --all
 
   windows-exe:
-    name: Build Windows exe
+    name: Build Windows exe + installer
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,18 +34,32 @@ jobs:
       - run: cargo build --release
       - name: Smoke test the exe
         run: |
-          Start-Process -FilePath "target\release\browserops.exe" -PassThru | Out-Null
+          Start-Process -FilePath "target\release\browserops.exe" -ArgumentList "--no-open" -PassThru | Out-Null
           Start-Sleep -Seconds 3
           $r = Invoke-WebRequest -Uri "http://127.0.0.1:8787/api/status" -UseBasicParsing
           if ($r.StatusCode -ne 200) { throw "status endpoint failed" }
+          Stop-Process -Name browserops -Force -ErrorAction SilentlyContinue
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$version packaging\windows\browserops.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer compilation failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: browserops-windows-x64
           path: target/release/browserops.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browserops-setup-x64
+          path: dist/BrowserOps-Setup-*.exe
+          if-no-files-found: error
 
   release:
-    name: Attach exe to GitHub Release
+    name: Attach exe + installer to GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: windows-exe
     runs-on: ubuntu-latest
@@ -57,6 +71,12 @@ jobs:
         with:
           name: browserops-windows-x64
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: browserops-setup-x64
+          path: dist
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/browserops.exe
+          files: |
+            dist/browserops.exe
+            dist/BrowserOps-Setup-*.exe 
