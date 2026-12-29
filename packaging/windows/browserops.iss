@@ -1,6 +1,6 @@
 ; BrowserOps Console — Inno Setup installer (F6)
 ; Build from the repo root (or CI):
-;   ISCC packaging\windows\browserops.iss /DBinaryPath=target\release
+;   ISCC packaging\windows\browserops.iss
 ;
 ; Data directory policy:
 ;   - installed mode: the Start Menu shortcuts launch the exe with
@@ -15,7 +15,11 @@
 
 #define AppName "BrowserOps Console"
 #define AppExe "browserops.exe"
-#define DataDirArgs '--data-dir "%APPDATA%\BrowserOps"'
+; The path itself carries no quote characters. Each usage site wraps it in an
+; Inno quoted string and doubles the inner quotes ("") per Inno Setup rules,
+; so the {#...} preprocessor expansion never injects unbalanced quotes into
+; a section line (mismatched-quote parse errors abort compilation).
+#define DataDirPath "%APPDATA%\BrowserOps"
 
 [Setup]
 AppId={{7E6C2B4A-9D1F-4E52-A0B8-1C5F30A9B6E2}
@@ -25,8 +29,10 @@ AppPublisher=BrowserOps
 DefaultDirName={autopf}\BrowserOps
 DefaultGroupName=BrowserOps
 DisableProgramGroupPage=yes
-OutputDir=dist
-OutputBaseFilename=browserops-setup-x64
+; Relative to SourceDir (this script's dir): packaging\windows\..\..\dist
+; resolves to the repo-root dist\ folder that CI uploads the installer from.
+OutputDir=..\..\dist
+OutputBaseFilename=BrowserOps-Setup-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -44,12 +50,12 @@ Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "A
 Source: "{#BinaryPath}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: {#DataDirArgs}; Comment: "Launch BrowserOps Console (opens the UI automatically)"
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--data-dir ""{#DataDirPath}"""; Comment: "Launch BrowserOps Console (opens the UI automatically)"
 Name: "{group}\{#AppName} (portable data dir)"; Filename: "{app}\{#AppExe}"; Parameters: "--no-open"; Comment: "Launch without opening the browser (uses .\data)"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: {#DataDirArgs}; Tasks: desktopicon
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--data-dir ""{#DataDirPath}"""; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Parameters: {#DataDirArgs}; Description: "Launch {#AppName} now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Parameters: "--data-dir ""{#DataDirPath}"""; Description: "Launch {#AppName} now"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; User data (%APPDATA%\BrowserOps) is intentionally left untouched so an
