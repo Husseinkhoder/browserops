@@ -432,3 +432,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .ai-input-row .btn { padding: 9px 12px; }
 .ai-thinking { padding: 4px 2px; }
 .ai-toggle { color: #c7d2fe; }
+.ai-dots { color: var(--accent); margin-left: 6px; letter-spacing: 2px; animation: ai-blink 1.2s ease infinite; }
+@keyframes ai-blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+textarea.input { height: auto; min-height: 70px; line-height: 1.5; font-family: var(--mono); font-size: 12px; }
+.ai-drawer .card { margin: 0; }
